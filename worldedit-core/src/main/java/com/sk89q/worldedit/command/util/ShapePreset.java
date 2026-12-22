@@ -49,18 +49,30 @@ public enum ShapePreset {
     FLOWER("A six-petal flower column", false,
         "x^2+z^2 < (0.6+0.2*sin(6*atan2(x,z)))^2"),
     STAIRS("Large sawtooth steps", false,
-        "y > ((x+0.25)%0.5-0.25)*2"),
+        "y > ((x+1.25)%0.5-0.25)*2"),
     GRID("A repeating grid of walls", false,
         "abs(sin(10*x)*cos(10*z)) < 0.1"),
     SPIRAL_STAIRCASE("A spiral that tapers to a point at the top", false,
         "turns=4; phase=pi/44; A0=0.40; A1=0.0; r=0.18; t=y; th=2*pi*turns*t+phase; A=A0+(A1-A0)*t;"
             + " x+=sin(th)*A; z+=cos(th)*A; return x*x+z*z < r*r"),
     SPIRAL_RAMP("A tree-like ramp spiralling outwards as it rises", false,
-        "turns=2; a=0.2; b=0.15; t=y; th=2*pi*turns*t; r=a*exp(b*th);"
+        "turns=2; a=0.2; b=0.105; t=(y+1)/2; th=2*pi*turns*t; r=a*exp(b*th);"
             + " x+=sin(th)*r; z+=cos(th)*r; return x*x+z*z < 0.05"),
-    GOLDEN_SPIRAL("A golden-ratio spiral column", false,
-        "a=0.3; phi=1.618; t=y; theta=2*pi*t; r=a*phi^(theta);"
-            + " x+=cos(theta)*r; z+=sin(theta)*r; return x*x+z*z < 0.1"),
+    GOLDEN_SPIRAL("A rising column that winds outwards along a golden spiral", false,
+        "turns=2; phi=1.618; theta=pi*turns*(y+1); r=0.8*phi^((theta-2*pi*turns)/(pi/2));"
+            + " x+=cos(theta)*r; z+=sin(theta)*r; return x*x+z*z < 0.012"),
+    GOLDEN_RATIO("A flat Fibonacci spiral of ten quarter circles; select an 89:55 area (long side on X)", false,
+        "px=(x+1)/2*89; pz=(z+1)/2*55; x0=0; z0=0; w=89; h=55; hit=0;"
+            + " for (i=0; i<10; ++i) {"
+            + " d=i%4;"
+            + " if (d==0) { s=h; cx=x0+s; cz=z0; sx=x0; sz=z0; x0+=s; w-=s; }"
+            + " else if (d==1) { s=w; cx=x0; cz=z0+h-s; sx=x0; sz=cz; h-=s; }"
+            + " else if (d==2) { s=h; cx=x0+w-s; cz=z0+s; sx=cx; sz=z0; w-=s; }"
+            + " else { s=w; cx=x0+s; cz=z0+s; sx=x0; sz=z0; z0+=s; h-=s; }"
+            + " if (px>=sx-0.5 && px<=sx+s+0.5 && pz>=sz-0.5 && pz<=sz+s+0.5"
+            + " && abs(sqrt((px-cx)^2+(pz-cz)^2)-s)<0.6) { hit=1; }"
+            + " }"
+            + " return hit"),
     HOLLOW_SPIRAL("A thin spiralling tube", false,
         "((x-0.4*sin(y*5))^2+(z-0.4*cos(y*5))^2-0.04)^2 < 0.00007"),
     VINE("A flattened column winding around the vertical axis", false,
@@ -75,7 +87,7 @@ public enum ShapePreset {
             + " + (((sin(y*5)*sqrt(x^2+z^2)+x)^2+(cos(y*5)*sqrt(x^2+z^2)+z)^2) < 0.005))))"
             + " * ((x^2+z^2) < 0.5)"),
     CORKSCREW("A corkscrew drill", false,
-        "abs((atan2(x,z)+y*8*pi)%(pi/6)) < 0.1 && sqrt(x^2+z^2) < 1"),
+        "(atan2(x,z)+y*8*pi+10*pi)%(pi/6) < 0.1 && sqrt(x^2+z^2) < 1"),
     TORNADO("A tornado funnel", false,
         "((atan2(x,z)+(y-1)*20+1/(x*x+z*z))*(atan2(x,z)+6.2832+(y-1)*20+1/(x*x+z*z)))^2 < 2"),
     TESSERACT("A hollow cube-within-a-cube frame", false,
