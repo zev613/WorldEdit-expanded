@@ -26,6 +26,7 @@ import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.command.util.CommandPermissions;
 import com.sk89q.worldedit.command.util.CommandPermissionsConditionGenerator;
 import com.sk89q.worldedit.command.util.Logging;
+import com.sk89q.worldedit.command.util.ShapePreset;
 import com.sk89q.worldedit.entity.Player;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.function.pattern.Pattern;
@@ -38,6 +39,7 @@ import com.sk89q.worldedit.math.transform.Transform;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.util.formatting.text.TranslatableComponent;
+import com.sk89q.worldedit.util.formatting.text.format.TextColor;
 import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.world.generation.ConfiguredFeatureType;
 import com.sk89q.worldedit.world.generation.StructureType;
@@ -48,6 +50,7 @@ import org.enginehub.piston.annotation.param.Arg;
 import org.enginehub.piston.annotation.param.Switch;
 
 import java.util.List;
+import java.util.Locale;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.sk89q.worldedit.command.util.Logging.LogMode.ALL;
@@ -380,6 +383,52 @@ public class GenerationCommands {
         } catch (ExpressionException e) {
             actor.printError(TextComponent.of(e.getMessage()));
             return 0;
+        }
+    }
+
+    @Command(
+        name = "/shape",
+        desc = "Generates a ready-made shape by name, sized to fit the selection.",
+        descFooter = "Use //shapes to list the available shapes."
+    )
+    @CommandPermissions("worldedit.generation.shape")
+    @Logging(ALL)
+    public int shape(Actor actor, LocalSession session, EditSession editSession,
+                     @Selection Region region,
+                     @Arg(desc = "The name of the shape to generate")
+                         ShapePreset shape,
+                     @Arg(desc = "The pattern of blocks to set")
+                         Pattern pattern,
+                     @Switch(name = 'h', desc = "Generate a hollow shape")
+                         boolean hollow) throws WorldEditException {
+        final Transform transform = TransformUtil.createTransformForExpressionCommand(actor, session, region, false, false, false);
+
+        try {
+            final int affected = editSession.makeShape(region, transform, pattern, shape.getExpression(),
+                hollow || shape.isSurfaceOnly(), session.getTimeout());
+            if (actor instanceof Player player) {
+                player.findFreePosition();
+            }
+            actor.printInfo(TranslatableComponent.of("worldedit.generate.created", TextComponent.of(affected)));
+            return affected;
+        } catch (ExpressionException e) {
+            actor.printError(TextComponent.of(e.getMessage()));
+            return 0;
+        }
+    }
+
+    @Command(
+        name = "/shapes",
+        desc = "Lists the ready-made shapes available to //shape."
+    )
+    @CommandPermissions("worldedit.generation.shape")
+    public void shapes(Actor actor) {
+        actor.printInfo(TranslatableComponent.of("worldedit.shapes.header"));
+        for (ShapePreset preset : ShapePreset.values()) {
+            actor.print(TextComponent.builder()
+                .append(TextComponent.of(preset.name().toLowerCase(Locale.ROOT), TextColor.GOLD))
+                .append(TextComponent.of(" - " + preset.getDescription(), TextColor.GRAY))
+                .build());
         }
     }
 

@@ -22,6 +22,7 @@ package com.sk89q.worldedit.command.argument;
 import com.google.common.collect.ImmutableSet;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.command.util.HookMode;
+import com.sk89q.worldedit.command.util.ShapePreset;
 import com.sk89q.worldedit.extent.TracingExtent;
 import com.sk89q.worldedit.session.PlacementType;
 import com.sk89q.worldedit.util.SideEffect;
@@ -60,6 +61,8 @@ public final class EnumConverter {
             basic(TracingExtent.Action.class));
         commandManager.registerConverter(Key.of(PlacementType.class),
             basic(PlacementType.class));
+        commandManager.registerConverter(Key.of(ShapePreset.class),
+            basic(ShapePreset.class));
     }
 
     private static <E extends Enum<E>> ArgumentConverter<E> basic(Class<E> enumClass) {
