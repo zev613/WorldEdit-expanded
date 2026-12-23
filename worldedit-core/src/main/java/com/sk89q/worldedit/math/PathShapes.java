@@ -42,49 +42,6 @@ public final class PathShapes {
     }
 
     /**
-     * Compute a rope that hangs between two points.
-     *
-     * @param pos1 the first end of the rope
-     * @param pos2 the second end of the rope
-     * @param extraLength how much longer than the straight distance the rope is, as a fraction (0.1 = 10%)
-     * @param width the horizontal width of the rope in blocks; more than 1 makes a hanging bridge
-     * @return the positions of the rope
-     */
-    public static Set<BlockVector3> rope(BlockVector3 pos1, BlockVector3 pos2, double extraLength, int width) {
-        checkArgument(extraLength >= 0, "extraLength must be >= 0");
-        checkArgument(width >= 1, "width must be >= 1");
-
-        Vector3 start = center(pos1);
-        Vector3 end = center(pos2);
-        Vector3 span = end.subtract(start);
-        double chord = span.length();
-        // A shallow parabola of span L and sag s has length of about L * (1 + 8/3 * (s/L)^2).
-        double sag = chord * Math.sqrt(3 * extraLength / 8);
-
-        Vector3 side = Vector3.at(-span.z(), 0, span.x());
-        boolean hasSide = side.lengthSq() > 1e-9 && width > 1;
-        if (hasSide) {
-            side = side.normalize();
-        }
-
-        Set<BlockVector3> result = new LinkedHashSet<>();
-        int steps = Math.max(1, (int) Math.ceil((chord + 2 * sag) * SAMPLES_PER_BLOCK));
-        for (int i = 0; i <= steps; i++) {
-            double t = (double) i / steps;
-            Vector3 point = start.add(span.multiply(t)).subtract(0, sag * 4 * t * (1 - t), 0);
-            if (!hasSide) {
-                result.add(point.toBlockPoint());
-                continue;
-            }
-            double half = (width - 1) / 2.0;
-            for (double offset = -half; offset <= half + 1e-9; offset += 0.5) {
-                result.add(point.add(side.multiply(offset)).toBlockPoint());
-            }
-        }
-        return result;
-    }
-
-    /**
      * Compute a spike: a round tube along a path whose radius changes along its length.
      *
      * @param points the points the spike passes through, at least two

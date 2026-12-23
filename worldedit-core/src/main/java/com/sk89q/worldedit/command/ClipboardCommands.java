@@ -47,6 +47,7 @@ import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.regions.selector.CuboidRegionSelector;
 import com.sk89q.worldedit.regions.selector.ExtendingCuboidRegionSelector;
 import com.sk89q.worldedit.session.ClipboardHolder;
+import com.sk89q.worldedit.session.NamedClipboardStore;
 import com.sk89q.worldedit.util.formatting.text.Component;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.util.formatting.text.TranslatableComponent;
@@ -95,7 +96,9 @@ public class ClipboardCommands {
                      @Switch(name = 'b', desc = "Also copy biomes")
                          boolean copyBiomes,
                      @ArgFlag(name = 'm', desc = "Set the include mask, non-matching blocks become air")
-                         Mask mask) throws WorldEditException {
+                         Mask mask,
+                     @ArgFlag(name = 'k', desc = "Store in named clipboard", def = "")
+                         String clipName) throws WorldEditException {
         checkRegionBounds(region, session);
         BlockArrayClipboard clipboard = new BlockArrayClipboard(region);
         clipboard.setOrigin(session.getPlacementPosition(actor));
@@ -107,6 +110,10 @@ public class ClipboardCommands {
         }
         Operations.completeLegacy(copy);
         session.setClipboard(new ClipboardHolder(clipboard));
+        if (clipName != null && !clipName.isEmpty()) {
+            session.setNamedClipboard(clipName, new ClipboardHolder(clipboard));
+            actor.printInfo(TextComponent.of("Clipboard also saved as '" + clipName + "'."));
+        }
 
         copy.getStatusMessages().forEach(actor::print);
     }
@@ -167,14 +174,32 @@ public class ClipboardCommands {
                           boolean pasteBiomes,
                       @ArgFlag(name = 'm', desc = "Only paste blocks matching this mask")
                       @ClipboardMask
-                          Mask sourceMask) throws WorldEditException {
+                          Mask sourceMask,
+                      @ArgFlag(name = 'k', desc = "Paste from named clipboard", def = "")
+                          String clipName,
+                      @Switch(name = 'c', desc = "Conform: each column follows the terrain under it")
+                          boolean conform,
+                      @ArgFlag(name = 'r', desc = "With -c: smoothing radius (0 = follow exactly)", def = "1")
+                          int smoothRadius,
+                      @Switch(name = 'f', desc = "With -c: fill gaps under columns with their bottom block")
+                          boolean fillBelow,
+                      @Switch(name = 'w', desc = "With -c: rest on water surfaces instead of under water")
+                          boolean waterIsGround) throws WorldEditException {
 
-        ClipboardHolder holder = session.getClipboard();
+        ClipboardHolder holder = (clipName != null && !clipName.isEmpty())
+                ? NamedClipboardStore.getDefault().getNamedClipboard(session, actor, clipName)
+                : session.getClipboard();
         Clipboard clipboard = holder.getClipboard();
         Region region = clipboard.getRegion();
         List<Component> messages = Lists.newArrayList();
 
         BlockVector3 to = atOrigin ? clipboard.getOrigin() : session.getPlacementPosition(actor);
+        if (conform) {
+            ConformPasteHelper.paste(actor, world, session, editSession, holder, to, smoothRadius, waterIsGround,
+                ignoreAirBlocks, pasteStructureVoid, fillBelow, sourceMask, selectPasted, onlySelect,
+                pasteEntities || pasteBiomes);
+            return;
+        }
         if (!onlySelect) {
             Operation operation = holder
                     .createPaste(editSession)
@@ -210,6 +235,27 @@ public class ClipboardCommands {
             actor.printInfo(TranslatableComponent.of("worldedit.paste.pasted", TextComponent.of(to.toString())));
         }
         messages.forEach(actor::print);
+    }
+
+    @Command(
+        name = "/clipboards",
+        aliases = { "/clips" },
+        desc = "Manage named clipboards (kept in the session and saved to disk)",
+        descFooter =
+            """
+            save <name>: store the current clipboard under a name, in memory and on disk.
+            load <name>: make a named clipboard the active one (loaded from disk if needed).
+            delete <name>: forget a named clipboard and delete its saved file.
+            list: show named clipboards in memory and on disk.
+            """
+    )
+    @CommandPermissions("worldedit.clipboard.list")
+    public void listClipboards(Actor actor, LocalSession session,
+                               @Arg(desc = "Action: list, save, load or delete", def = "list")
+                                   String action,
+                               @Arg(desc = "Name of the clipboard", def = "")
+                                   String name) throws WorldEditException {
+        NamedClipboardsHelper.run(actor, session, action, name);
     }
 
     @Command(

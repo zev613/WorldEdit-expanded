@@ -23,6 +23,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.errorprone.annotations.InlineMe;
 import com.sk89q.worldedit.entity.BaseEntity;
 import com.sk89q.worldedit.entity.Entity;
+import com.sk89q.worldedit.entity.Player;
 import com.sk89q.worldedit.event.extent.EditSessionEvent;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.extension.platform.Capability;
@@ -81,6 +82,7 @@ import com.sk89q.worldedit.function.visitor.NonRisingVisitor;
 import com.sk89q.worldedit.function.visitor.RecursiveVisitor;
 import com.sk89q.worldedit.function.visitor.RegionVisitor;
 import com.sk89q.worldedit.history.UndoContext;
+import com.sk89q.worldedit.history.browser.HistoryEntryInfo;
 import com.sk89q.worldedit.history.changeset.BlockOptimizedHistory;
 import com.sk89q.worldedit.history.changeset.ChangeSet;
 import com.sk89q.worldedit.internal.expression.Expression;
@@ -110,6 +112,9 @@ import com.sk89q.worldedit.regions.shape.ArbitraryBiomeShape;
 import com.sk89q.worldedit.regions.shape.ArbitraryShape;
 import com.sk89q.worldedit.regions.shape.RegionShape;
 import com.sk89q.worldedit.regions.shape.WorldEditExpressionEnvironment;
+import com.sk89q.worldedit.session.job.EditJobQueue;
+import com.sk89q.worldedit.session.preview.EditPreview;
+import com.sk89q.worldedit.session.preview.PreviewCaptureExtent;
 import com.sk89q.worldedit.util.Countable;
 import com.sk89q.worldedit.util.Direction;
 import com.sk89q.worldedit.util.SideEffectSet;
@@ -218,6 +223,8 @@ public class EditSession implements Extent, AutoCloseable {
     private final BlockChangeLimiter changeLimiter;
     private @Nullable ChangeSetExtent changeSetExtent;
     private final List<WatchdogTickingExtent> watchdogExtents = new ArrayList<>(2);
+    private final @Nullable EditPreview preview;
+    private @Nullable HistoryEntryInfo historyInfo;
 
     private final Extent bypassReorderHistory;
     private final Extent bypassHistory;
@@ -245,6 +252,25 @@ public class EditSession implements Extent, AutoCloseable {
     EditSession(EventBus eventBus, World world, int maxBlocks, @Nullable BlockBag blockBag,
                 @Nullable Actor actor,
                 boolean tracing) {
+        this(eventBus, world, maxBlocks, blockBag, actor, tracing, null);
+    }
+
+    /**
+     * Construct the object with a maximum number of blocks and a block bag.
+     *
+     * @param eventBus the event bus
+     * @param world the world
+     * @param maxBlocks the maximum number of blocks that can be changed, or -1 to use no limit
+     * @param blockBag an optional {@link BlockBag} to use, otherwise null
+     * @param actor the actor that owns the session
+     * @param tracing if tracing is enabled. An actor is required if this is {@code true}
+     * @param preview if not null, block changes are captured into this preview instead of the world
+     */
+    // Suppressing AssignmentExpression: This provides clarity in the way that we use it.
+    @SuppressWarnings("AssignmentExpression")
+    EditSession(EventBus eventBus, World world, int maxBlocks, @Nullable BlockBag blockBag,
+                @Nullable Actor actor,
+                boolean tracing, @Nullable EditPreview preview) {
         checkNotNull(eventBus);
         checkArgument(maxBlocks >= -1, "maxBlocks >= -1 required");
 
@@ -257,6 +283,7 @@ public class EditSession implements Extent, AutoCloseable {
 
         this.world = world;
         this.actor = actor;
+        this.preview = world == null ? null : preview;
 
         if (world != null) {
             EditSessionEvent event = new EditSessionEvent(world, actor, maxBlocks, null);
@@ -266,6 +293,10 @@ public class EditSession implements Extent, AutoCloseable {
 
             // These extents are ALWAYS used
             extent = traceIfNeeded(sideEffectExtent = new SideEffectExtent(world));
+            if (this.preview != null) {
+                // Capture changes instead of writing them to the world
+                extent = traceIfNeeded(new PreviewCaptureExtent(extent, this.preview));
+            }
             if (watchdog != null) {
                 // Reset watchdog before world placement
                 WatchdogTickingExtent watchdogExtent = new WatchdogTickingExtent(extent, watchdog);
@@ -961,6 +992,72 @@ public class EditSession implements Extent, AutoCloseable {
     public void close() {
         internalFlushSession();
         dumpTracingInformation();
+        if (preview != null && actor instanceof Player player) {
+            showPreview(player);
+        }
+    }
+
+    /**
+     * Close the session like {@link #close()}, but if the edit is large and the platform supports it,
+     * apply the changes to the world over several server ticks instead of all at once.
+     *
+     * <p>Only call this when nothing else will read from the world expecting this edit to be
+     * complete, e.g. at the very end of a command. Queued edits in a world are finished before a new
+     * edit session for that world is created.</p>
+     */
+    public void closeDeferrable() {
+        EditJobQueue queue = WorldEdit.getInstance().getEditJobQueue();
+        if (preview == null && tracingExtents == null && world != null
+            && blockBagExtent.getBlockBag() == null && queue.shouldDefer(this)) {
+            Operation remaining = commit();
+            if (remaining != null) {
+                queue.submit(this, remaining, actor);
+                return;
+            }
+        }
+        close();
+    }
+
+    /**
+     * Get the short description of this edit kept in the undo history ({@code //history}).
+     *
+     * @return the description, or {@code null} if it was never remembered
+     */
+    @Nullable
+    public HistoryEntryInfo getHistoryInfo() {
+        return historyInfo;
+    }
+
+    /**
+     * Set the short description of this edit kept in the undo history.
+     *
+     * @param historyInfo the description
+     */
+    public void setHistoryInfo(@Nullable HistoryEntryInfo historyInfo) {
+        this.historyInfo = historyInfo;
+    }
+
+    /**
+     * Check whether this session captures its changes into a preview instead of the world.
+     *
+     * @return true if this is a preview session
+     */
+    public boolean isPreview() {
+        return preview != null;
+    }
+
+    private void showPreview(Player player) {
+        int maxShown = WorldEdit.getInstance().getConfiguration().maxPreviewBlocks;
+        int skipped = preview.show(player, maxShown);
+        player.printInfo(TextComponent.of(String.format(
+            "Previewing %,d block changes (only you can see them). Use //preview apply to build them, "
+                + "or //preview cancel to discard.", preview.size()
+        )));
+        if (skipped > 0) {
+            player.printError(TextComponent.of(String.format(
+                "%,d changes are not shown because the preview is larger than %,d blocks.", skipped, maxShown
+            )));
+        }
     }
 
     private void dumpTracingInformation() {
@@ -2798,55 +2895,215 @@ public class EditSession implements Extent, AutoCloseable {
             BlockVector3 pos1 = vectors.get(i);
             BlockVector3 pos2 = vectors.get(i + 1);
 
-            int x1 = pos1.x();
-            int y1 = pos1.y();
-            int z1 = pos1.z();
-            int x2 = pos2.x();
-            int y2 = pos2.y();
-            int z2 = pos2.z();
-            int tipx = x1;
-            int tipy = y1;
-            int tipz = z1;
-            int dx = Math.abs(x2 - x1);
-            int dy = Math.abs(y2 - y1);
-            int dz = Math.abs(z2 - z1);
+            addBresenhamLine(vset, pos1, pos2);
+        }
 
-            if (dx + dy + dz == 0) {
+        vset = getBallooned(vset, radius);
+        if (!filled) {
+            vset = getHollowed(vset);
+        }
+        return setBlocks(vset, pattern);
+    }
+
+    private static void addBresenhamLine(Set<BlockVector3> vset, BlockVector3 pos1, BlockVector3 pos2) {
+        int x1 = pos1.x();
+        int y1 = pos1.y();
+        int z1 = pos1.z();
+        int x2 = pos2.x();
+        int y2 = pos2.y();
+        int z2 = pos2.z();
+        int tipx = x1;
+        int tipy = y1;
+        int tipz = z1;
+        int dx = Math.abs(x2 - x1);
+        int dy = Math.abs(y2 - y1);
+        int dz = Math.abs(z2 - z1);
+
+        if (dx + dy + dz == 0) {
+            vset.add(BlockVector3.at(tipx, tipy, tipz));
+            return;
+        }
+
+        int dMax = Math.max(Math.max(dx, dy), dz);
+        if (dMax == dx) {
+            for (int domstep = 0; domstep <= dx; domstep++) {
+                tipx = x1 + domstep * (x2 - x1 > 0 ? 1 : -1);
+                tipy = (int) Math.round(y1 + domstep * ((double) dy) / ((double) dx) * (y2 - y1 > 0 ? 1 : -1));
+                tipz = (int) Math.round(z1 + domstep * ((double) dz) / ((double) dx) * (z2 - z1 > 0 ? 1 : -1));
                 vset.add(BlockVector3.at(tipx, tipy, tipz));
+            }
+        } else if (dMax == dy) {
+            for (int domstep = 0; domstep <= dy; domstep++) {
+                tipy = y1 + domstep * (y2 - y1 > 0 ? 1 : -1);
+                tipx = (int) Math.round(x1 + domstep * ((double) dx) / ((double) dy) * (x2 - x1 > 0 ? 1 : -1));
+                tipz = (int) Math.round(z1 + domstep * ((double) dz) / ((double) dy) * (z2 - z1 > 0 ? 1 : -1));
+                vset.add(BlockVector3.at(tipx, tipy, tipz));
+            }
+        } else {
+            for (int domstep = 0; domstep <= dz; domstep++) {
+                tipz = z1 + domstep * (z2 - z1 > 0 ? 1 : -1);
+                tipy = (int) Math.round(y1 + domstep * ((double) dy) / ((double) dz) * (y2 - y1 > 0 ? 1 : -1));
+                tipx = (int) Math.round(x1 + domstep * ((double) dx) / ((double) dz) * (x2 - x1 > 0 ? 1 : -1));
+                vset.add(BlockVector3.at(tipx, tipy, tipz));
+            }
+        }
+    }
+
+    /**
+     * Draws a catenary curve (drooping rope/chain) between two vectors.
+     *
+     * @param pattern The block pattern used to draw the curve.
+     * @param pos1 The starting position.
+     * @param pos2 The ending position.
+     * @param sag The sag depth (in blocks). If &lt;= 0, an automatic sag is chosen based on distance.
+     * @param radius The radius (thickness) of the curve.
+     * @param filled If false, only a shell will be generated.
+     * @return number of blocks affected
+     * @throws MaxChangedBlocksException thrown if too many blocks are changed
+     */
+    public int drawCatenary(Pattern pattern, BlockVector3 pos1, BlockVector3 pos2, double sag, double radius, boolean filled)
+            throws MaxChangedBlocksException {
+        return drawCatenary(pattern, ImmutableList.of(pos1, pos2), sag, radius, filled);
+    }
+
+    /**
+     * Draws catenary curves between consecutive vectors.
+     *
+     * @param pattern The block pattern used to draw the curves.
+     * @param vectors The list of vectors to draw between.
+     * @param sag The sag depth (in blocks). If &lt;= 0, an automatic sag is chosen based on distance.
+     * @param radius The radius (thickness) of the curve.
+     * @param filled If false, only a shell will be generated.
+     * @return number of blocks affected
+     * @throws MaxChangedBlocksException thrown if too many blocks are changed
+     */
+    public int drawCatenary(Pattern pattern, List<BlockVector3> vectors, double sag, double radius, boolean filled)
+            throws MaxChangedBlocksException {
+        Set<BlockVector3> vset = new HashSet<>();
+
+        for (int idx = 0; !vectors.isEmpty() && idx < vectors.size() - 1; idx++) {
+            BlockVector3 p1 = vectors.get(idx);
+            BlockVector3 p2 = vectors.get(idx + 1);
+
+            double hDist = Math.hypot(p2.x() - p1.x(), p2.z() - p1.z());
+            double vDist = p2.y() - p1.y();
+            double chordDist = Math.sqrt(hDist * hDist + vDist * vDist);
+
+            if (chordDist == 0) {
+                vset.add(p1);
                 continue;
             }
 
-            int dMax = Math.max(Math.max(dx, dy), dz);
-            if (dMax == dx) {
-                for (int domstep = 0; domstep <= dx; domstep++) {
-                    tipx = x1 + domstep * (x2 - x1 > 0 ? 1 : -1);
-                    tipy = (int) Math.round(y1 + domstep * ((double) dy) / ((double) dx) * (y2 - y1 > 0 ? 1 : -1));
-                    tipz = (int) Math.round(z1 + domstep * ((double) dz) / ((double) dx) * (z2 - z1 > 0 ? 1 : -1));
+            double effectiveSag = (sag <= 0) ? Math.max(1.0, chordDist / 8.0) : sag;
+            int steps = Math.max(10, (int) Math.ceil((hDist + Math.abs(vDist) + effectiveSag) * 3));
+            double k = 2.0;
+            double coshKMinus1 = Math.cosh(k) - 1.0;
 
-                    vset.add(BlockVector3.at(tipx, tipy, tipz));
-                }
-            } else if (dMax == dy) {
-                for (int domstep = 0; domstep <= dy; domstep++) {
-                    tipy = y1 + domstep * (y2 - y1 > 0 ? 1 : -1);
-                    tipx = (int) Math.round(x1 + domstep * ((double) dx) / ((double) dy) * (x2 - x1 > 0 ? 1 : -1));
-                    tipz = (int) Math.round(z1 + domstep * ((double) dz) / ((double) dy) * (z2 - z1 > 0 ? 1 : -1));
+            BlockVector3 lastPt = null;
+            for (int s = 0; s <= steps; s++) {
+                double t = (double) s / steps;
+                double x = p1.x() + t * (p2.x() - p1.x());
+                double z = p1.z() + t * (p2.z() - p1.z());
+                double sagCurve = effectiveSag * (1.0 - (Math.cosh(2.0 * k * (t - 0.5)) - 1.0) / coshKMinus1);
+                double y = p1.y() + t * vDist - sagCurve;
 
-                    vset.add(BlockVector3.at(tipx, tipy, tipz));
+                BlockVector3 currentPt = BlockVector3.at((int) Math.round(x), (int) Math.round(y), (int) Math.round(z));
+                if (lastPt != null) {
+                    addBresenhamLine(vset, lastPt, currentPt);
+                } else {
+                    vset.add(currentPt);
                 }
-            } else /* if (dMax == dz) */ {
-                for (int domstep = 0; domstep <= dz; domstep++) {
-                    tipz = z1 + domstep * (z2 - z1 > 0 ? 1 : -1);
-                    tipy = (int) Math.round(y1 + domstep * ((double) dy) / ((double) dz) * (y2 - y1 > 0 ? 1 : -1));
-                    tipx = (int) Math.round(x1 + domstep * ((double) dx) / ((double) dz) * (x2 - x1 > 0 ? 1 : -1));
-
-                    vset.add(BlockVector3.at(tipx, tipy, tipz));
-                }
+                lastPt = currentPt;
             }
         }
 
         vset = getBallooned(vset, radius);
         if (!filled) {
             vset = getHollowed(vset);
+        }
+        return setBlocks(vset, pattern);
+    }
+
+    /**
+     * Generates a 3D helix (spiral) around a center position.
+     *
+     * @param center The center position of the helix base.
+     * @param pattern The pattern to place.
+     * @param radiusX Radius along the X axis.
+     * @param radiusZ Radius along the Z axis.
+     * @param height Total vertical height.
+     * @param turns Number of complete rotations.
+     * @param thickness Strand thickness.
+     * @param filled Whether the strand is filled or hollow.
+     * @return number of blocks affected
+     * @throws MaxChangedBlocksException thrown if too many blocks are changed
+     */
+    public int makeHelix(BlockVector3 center, Pattern pattern, double radiusX, double radiusZ, int height,
+                         double turns, double thickness, boolean filled) throws MaxChangedBlocksException {
+        Set<BlockVector3> vset = new HashSet<>();
+        double totalAngle = 2.0 * Math.PI * turns;
+        double maxRadius = Math.max(radiusX, radiusZ);
+        double approxLength = Math.hypot(Math.abs(totalAngle) * maxRadius, Math.abs(height));
+        int steps = Math.max(20, (int) Math.ceil(approxLength * 4.0));
+
+        BlockVector3 lastPt = null;
+        for (int s = 0; s <= steps; s++) {
+            double t = (double) s / steps;
+            double angle = t * totalAngle;
+            double x = center.x() + radiusX * Math.cos(angle);
+            double z = center.z() + radiusZ * Math.sin(angle);
+            double y = center.y() + t * height;
+
+            BlockVector3 currentPt = BlockVector3.at((int) Math.round(x), (int) Math.round(y), (int) Math.round(z));
+            if (lastPt != null) {
+                addBresenhamLine(vset, lastPt, currentPt);
+            } else {
+                vset.add(currentPt);
+            }
+            lastPt = currentPt;
+        }
+
+        vset = getBallooned(vset, thickness);
+        if (!filled) {
+            vset = getHollowed(vset);
+        }
+        return setBlocks(vset, pattern);
+    }
+
+    /**
+     * Generates a 3D torus (donut) around a center position.
+     *
+     * @param center The center position.
+     * @param pattern The pattern to place.
+     * @param majorRadius Radius from center to center of tube.
+     * @param minorRadius Radius of the tube.
+     * @param filled Whether the torus is filled or hollow shell.
+     * @return number of blocks affected
+     * @throws MaxChangedBlocksException thrown if too many blocks are changed
+     */
+    public int makeTorus(BlockVector3 center, Pattern pattern, double majorRadius, double minorRadius, boolean filled)
+            throws MaxChangedBlocksException {
+        Set<BlockVector3> vset = new HashSet<>();
+        int maxR = (int) Math.ceil(majorRadius + minorRadius);
+        int ceilMinor = (int) Math.ceil(minorRadius);
+        double minorSq = minorRadius * minorRadius;
+        double innerMinorSq = Math.max(0, minorRadius - 1.0) * Math.max(0, minorRadius - 1.0);
+
+        for (int x = -maxR; x <= maxR; x++) {
+            for (int z = -maxR; z <= maxR; z++) {
+                double distXZ = Math.hypot(x, z);
+                double diff = distXZ - majorRadius;
+                double diffSq = diff * diff;
+
+                for (int y = -ceilMinor; y <= ceilMinor; y++) {
+                    double distSq = diffSq + (double) y * y;
+                    if (distSq <= minorSq) {
+                        if (filled || distSq >= innerMinorSq) {
+                            vset.add(center.add(x, y, z));
+                        }
+                    }
+                }
+            }
         }
         return setBlocks(vset, pattern);
     }

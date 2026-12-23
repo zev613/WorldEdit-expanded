@@ -31,33 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PathShapesTest {
 
     @Test
-    void tautRopeIsAStraightLine() {
-        Set<BlockVector3> rope = PathShapes.rope(BlockVector3.at(0, 10, 0), BlockVector3.at(20, 10, 0), 0, 1);
-        assertEquals(21, rope.size());
-        assertTrue(rope.stream().allMatch(v -> v.y() == 10 && v.z() == 0));
-    }
-
-    @Test
-    void slackRopeSagsInTheMiddle() {
-        Set<BlockVector3> rope = PathShapes.rope(BlockVector3.at(0, 10, 0), BlockVector3.at(20, 10, 0), 0.1, 1);
-        assertTrue(rope.contains(BlockVector3.at(0, 10, 0)));
-        assertTrue(rope.contains(BlockVector3.at(20, 10, 0)));
-        int lowest = rope.stream().mapToInt(BlockVector3::y).min().orElseThrow();
-        // sag = 20 * sqrt(3 * 0.1 / 8) = 3.87 blocks
-        assertEquals(6, lowest);
-        assertTrue(rope.contains(BlockVector3.at(10, lowest, 0)));
-        assertTrue(rope.stream().allMatch(v -> v.y() <= 10 && v.z() == 0));
-    }
-
-    @Test
-    void wideRopeIsABridge() {
-        Set<BlockVector3> rope = PathShapes.rope(BlockVector3.at(0, 10, 0), BlockVector3.at(20, 10, 0), 0, 3);
-        assertEquals(21 * 3, rope.size());
-        assertTrue(rope.contains(BlockVector3.at(5, 10, -1)));
-        assertTrue(rope.contains(BlockVector3.at(5, 10, 1)));
-    }
-
-    @Test
     void spikeTapersFromWideToNarrow() {
         Set<BlockVector3> spike = PathShapes.spike(
             List.of(BlockVector3.at(0, 0, 0), BlockVector3.at(0, 30, 0)), new double[] { 5, 0 }, false);

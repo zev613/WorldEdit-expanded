@@ -26,7 +26,6 @@ import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.command.util.CommandPermissions;
 import com.sk89q.worldedit.command.util.CommandPermissionsConditionGenerator;
 import com.sk89q.worldedit.command.util.Logging;
-import com.sk89q.worldedit.command.util.ShapePreset;
 import com.sk89q.worldedit.entity.Player;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.function.pattern.Pattern;
@@ -39,7 +38,6 @@ import com.sk89q.worldedit.math.transform.Transform;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.util.formatting.text.TranslatableComponent;
-import com.sk89q.worldedit.util.formatting.text.format.TextColor;
 import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.world.generation.ConfiguredFeatureType;
 import com.sk89q.worldedit.world.generation.StructureType;
@@ -50,7 +48,6 @@ import org.enginehub.piston.annotation.param.Arg;
 import org.enginehub.piston.annotation.param.Switch;
 
 import java.util.List;
-import java.util.Locale;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.sk89q.worldedit.command.util.Logging.LogMode.ALL;
@@ -243,6 +240,116 @@ public class GenerationCommands {
     }
 
     @Command(
+        name = "/helix",
+        aliases = { "/spiral" },
+        desc = "Generates a 3D helix or spiral."
+    )
+    @CommandPermissions("worldedit.generation.helix")
+    @Logging(PLACEMENT)
+    public int helix(Actor actor, LocalSession session, EditSession editSession,
+                     @Arg(desc = "The pattern of blocks to generate")
+                         Pattern pattern,
+                     @Arg(desc = "The radii of the helix. 1st is N/S, 2nd is E/W")
+                     @Radii(2)
+                         List<Double> radii,
+                     @Arg(desc = "The height of the helix")
+                         int height,
+                     @Arg(desc = "The number of turns/revolutions", def = "1")
+                         double turns,
+                     @Arg(desc = "Thickness of the helix strand", def = "0")
+                         double thickness,
+                     @Switch(name = 'h', desc = "Generate only a shell")
+                         boolean shell) throws WorldEditException {
+        double radiusX;
+        double radiusZ;
+        switch (radii.size()) {
+            case 1 -> radiusX = radiusZ = Math.max(1, radii.get(0));
+            case 2 -> {
+                radiusX = Math.max(1, radii.get(0));
+                radiusZ = Math.max(1, radii.get(1));
+            }
+            default -> {
+                actor.printError(TextComponent.of("Invalid number of radii for helix"));
+                return 0;
+            }
+        }
+
+        worldEdit.checkMaxRadius(radiusX);
+        worldEdit.checkMaxRadius(radiusZ);
+        worldEdit.checkMaxRadius(thickness);
+
+        BlockVector3 pos = session.getPlacementPosition(actor);
+        int affected = editSession.makeHelix(pos, pattern, radiusX, radiusZ, height, turns, thickness, !shell);
+        actor.printInfo(TextComponent.of(affected + " blocks changed."));
+        return affected;
+    }
+
+    @Command(
+        name = "/hhelix",
+        aliases = { "/hspiral" },
+        desc = "Generates a hollow 3D helix or spiral."
+    )
+    @CommandPermissions("worldedit.generation.helix")
+    @Logging(PLACEMENT)
+    public int hhelix(Actor actor, LocalSession session, EditSession editSession,
+                      @Arg(desc = "The pattern of blocks to generate")
+                          Pattern pattern,
+                      @Arg(desc = "The radii of the helix. 1st is N/S, 2nd is E/W")
+                      @Radii(2)
+                          List<Double> radii,
+                      @Arg(desc = "The height of the helix")
+                          int height,
+                      @Arg(desc = "The number of turns/revolutions", def = "1")
+                          double turns,
+                      @Arg(desc = "Thickness of the helix strand", def = "1")
+                          double thickness) throws WorldEditException {
+        return helix(actor, session, editSession, pattern, radii, height, turns, thickness, true);
+    }
+
+    @Command(
+        name = "/torus",
+        aliases = { "/donut" },
+        desc = "Generates a 3D torus (donut shape)."
+    )
+    @CommandPermissions("worldedit.generation.torus")
+    @Logging(PLACEMENT)
+    public int torus(Actor actor, LocalSession session, EditSession editSession,
+                     @Arg(desc = "The pattern of blocks to generate")
+                         Pattern pattern,
+                     @Arg(desc = "The major radius (distance from center to tube center)")
+                         double majorRadius,
+                     @Arg(desc = "The minor radius (tube thickness)")
+                         double minorRadius,
+                     @Switch(name = 'h', desc = "Generate only a shell")
+                         boolean shell) throws WorldEditException {
+        checkCommandArgument(majorRadius > 0, "Major radius must be > 0");
+        checkCommandArgument(minorRadius > 0, "Minor radius must be > 0");
+        worldEdit.checkMaxRadius(majorRadius + minorRadius);
+
+        BlockVector3 pos = session.getPlacementPosition(actor);
+        int affected = editSession.makeTorus(pos, pattern, majorRadius, minorRadius, !shell);
+        actor.printInfo(TextComponent.of(affected + " blocks changed."));
+        return affected;
+    }
+
+    @Command(
+        name = "/htorus",
+        aliases = { "/hdonut" },
+        desc = "Generates a hollow 3D torus (donut shell)."
+    )
+    @CommandPermissions("worldedit.generation.torus")
+    @Logging(PLACEMENT)
+    public int htorus(Actor actor, LocalSession session, EditSession editSession,
+                      @Arg(desc = "The pattern of blocks to generate")
+                          Pattern pattern,
+                      @Arg(desc = "The major radius (distance from center to tube center)")
+                          double majorRadius,
+                      @Arg(desc = "The minor radius (tube thickness)")
+                          double minorRadius) throws WorldEditException {
+        return torus(actor, session, editSession, pattern, majorRadius, minorRadius, true);
+    }
+
+    @Command(
         name = "forestgen",
         desc = "Generate a forest"
     )
@@ -383,52 +490,6 @@ public class GenerationCommands {
         } catch (ExpressionException e) {
             actor.printError(TextComponent.of(e.getMessage()));
             return 0;
-        }
-    }
-
-    @Command(
-        name = "/shape",
-        desc = "Generates a ready-made shape by name, sized to fit the selection.",
-        descFooter = "Use //shapes to list the available shapes."
-    )
-    @CommandPermissions("worldedit.generation.shape")
-    @Logging(ALL)
-    public int shape(Actor actor, LocalSession session, EditSession editSession,
-                     @Selection Region region,
-                     @Arg(desc = "The name of the shape to generate")
-                         ShapePreset shape,
-                     @Arg(desc = "The pattern of blocks to set")
-                         Pattern pattern,
-                     @Switch(name = 'h', desc = "Generate a hollow shape")
-                         boolean hollow) throws WorldEditException {
-        final Transform transform = TransformUtil.createTransformForExpressionCommand(actor, session, region, false, false, false);
-
-        try {
-            final int affected = editSession.makeShape(region, transform, pattern, shape.getExpression(),
-                hollow || shape.isSurfaceOnly(), session.getTimeout());
-            if (actor instanceof Player player) {
-                player.findFreePosition();
-            }
-            actor.printInfo(TranslatableComponent.of("worldedit.generate.created", TextComponent.of(affected)));
-            return affected;
-        } catch (ExpressionException e) {
-            actor.printError(TextComponent.of(e.getMessage()));
-            return 0;
-        }
-    }
-
-    @Command(
-        name = "/shapes",
-        desc = "Lists the ready-made shapes available to //shape."
-    )
-    @CommandPermissions("worldedit.generation.shape")
-    public void shapes(Actor actor) {
-        actor.printInfo(TranslatableComponent.of("worldedit.shapes.header"));
-        for (ShapePreset preset : ShapePreset.values()) {
-            actor.print(TextComponent.builder()
-                .append(TextComponent.of(preset.name().toLowerCase(Locale.ROOT), TextColor.GOLD))
-                .append(TextComponent.of(" - " + preset.getDescription(), TextColor.GRAY))
-                .build());
         }
     }
 

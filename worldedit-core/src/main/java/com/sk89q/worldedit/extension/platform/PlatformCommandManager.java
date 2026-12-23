@@ -28,43 +28,89 @@ import com.sk89q.worldedit.LocalConfiguration;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.MissingWorldException;
 import com.sk89q.worldedit.WorldEdit;
+import com.sk89q.worldedit.command.AgeCommands;
+import com.sk89q.worldedit.command.AgeCommandsRegistration;
 import com.sk89q.worldedit.command.ApplyBrushCommands;
 import com.sk89q.worldedit.command.BiomeCommands;
 import com.sk89q.worldedit.command.BiomeCommandsRegistration;
 import com.sk89q.worldedit.command.BrushCommands;
 import com.sk89q.worldedit.command.BrushCommandsRegistration;
+import com.sk89q.worldedit.command.BuildPartCommands;
+import com.sk89q.worldedit.command.BuildPartCommandsRegistration;
+import com.sk89q.worldedit.command.BuildToolCommands;
+import com.sk89q.worldedit.command.BuildToolCommandsRegistration;
 import com.sk89q.worldedit.command.ChunkCommands;
 import com.sk89q.worldedit.command.ChunkCommandsRegistration;
 import com.sk89q.worldedit.command.ClipboardCommands;
 import com.sk89q.worldedit.command.ClipboardCommandsRegistration;
+import com.sk89q.worldedit.command.ClipboardToolCommands;
+import com.sk89q.worldedit.command.ClipboardToolCommandsRegistration;
+import com.sk89q.worldedit.command.CombineCommands;
+import com.sk89q.worldedit.command.CombineCommandsRegistration;
+import com.sk89q.worldedit.command.DiffCommands;
+import com.sk89q.worldedit.command.DiffCommandsRegistration;
+import com.sk89q.worldedit.command.EditJobCommands;
+import com.sk89q.worldedit.command.EditJobCommandsRegistration;
 import com.sk89q.worldedit.command.ExpandCommands;
 import com.sk89q.worldedit.command.GeneralCommands;
 import com.sk89q.worldedit.command.GenerationCommands;
 import com.sk89q.worldedit.command.GenerationCommandsRegistration;
+import com.sk89q.worldedit.command.GuidebookCommands;
+import com.sk89q.worldedit.command.GuidebookCommandsRegistration;
+import com.sk89q.worldedit.command.HeightmapCommands;
+import com.sk89q.worldedit.command.HeightmapCommandsRegistration;
+import com.sk89q.worldedit.command.HistoryBrowserCommands;
+import com.sk89q.worldedit.command.HistoryBrowserCommandsRegistration;
 import com.sk89q.worldedit.command.HistoryCommands;
 import com.sk89q.worldedit.command.HistoryCommandsRegistration;
+import com.sk89q.worldedit.command.LandscapeCommands;
+import com.sk89q.worldedit.command.LandscapeCommandsRegistration;
+import com.sk89q.worldedit.command.ModelCommands;
+import com.sk89q.worldedit.command.ModelCommandsRegistration;
+import com.sk89q.worldedit.command.NatureCommands;
+import com.sk89q.worldedit.command.NatureCommandsRegistration;
 import com.sk89q.worldedit.command.NavigationCommands;
 import com.sk89q.worldedit.command.NavigationCommandsRegistration;
 import com.sk89q.worldedit.command.PaintBrushCommands;
+import com.sk89q.worldedit.command.PreviewCommands;
+import com.sk89q.worldedit.command.PreviewCommandsRegistration;
 import com.sk89q.worldedit.command.RegionCommands;
 import com.sk89q.worldedit.command.RegionCommandsRegistration;
+import com.sk89q.worldedit.command.SavedMaskCommands;
+import com.sk89q.worldedit.command.SavedMaskCommandsRegistration;
+import com.sk89q.worldedit.command.SavedPatternCommands;
+import com.sk89q.worldedit.command.SavedPatternCommandsRegistration;
 import com.sk89q.worldedit.command.SchematicCommands;
 import com.sk89q.worldedit.command.SchematicCommandsRegistration;
 import com.sk89q.worldedit.command.ScriptingCommands;
 import com.sk89q.worldedit.command.ScriptingCommandsRegistration;
 import com.sk89q.worldedit.command.SelectionCommands;
 import com.sk89q.worldedit.command.SelectionCommandsRegistration;
+import com.sk89q.worldedit.command.ShapeCommands;
+import com.sk89q.worldedit.command.ShapeCommandsRegistration;
+import com.sk89q.worldedit.command.ShapePresetCommands;
+import com.sk89q.worldedit.command.ShapePresetCommandsRegistration;
+import com.sk89q.worldedit.command.SkyscraperCommands;
+import com.sk89q.worldedit.command.SkyscraperCommandsRegistration;
+import com.sk89q.worldedit.command.SmartSelectionCommands;
+import com.sk89q.worldedit.command.SmartSelectionCommandsRegistration;
 import com.sk89q.worldedit.command.SnapshotCommands;
 import com.sk89q.worldedit.command.SnapshotCommandsRegistration;
 import com.sk89q.worldedit.command.SnapshotUtilCommands;
 import com.sk89q.worldedit.command.SnapshotUtilCommandsRegistration;
+import com.sk89q.worldedit.command.StyleCommands;
+import com.sk89q.worldedit.command.StyleCommandsRegistration;
 import com.sk89q.worldedit.command.SuperPickaxeCommands;
 import com.sk89q.worldedit.command.SuperPickaxeCommandsRegistration;
+import com.sk89q.worldedit.command.TerrainPaintCommands;
+import com.sk89q.worldedit.command.TerrainPaintCommandsRegistration;
 import com.sk89q.worldedit.command.ToolCommands;
 import com.sk89q.worldedit.command.ToolUtilCommands;
 import com.sk89q.worldedit.command.ToolUtilCommandsRegistration;
 import com.sk89q.worldedit.command.UtilityCommands;
 import com.sk89q.worldedit.command.UtilityCommandsRegistration;
+import com.sk89q.worldedit.command.WarpCommands;
+import com.sk89q.worldedit.command.WarpCommandsRegistration;
 import com.sk89q.worldedit.command.WorldEditCommands;
 import com.sk89q.worldedit.command.WorldEditCommandsRegistration;
 import com.sk89q.worldedit.command.argument.Arguments;
@@ -79,6 +125,8 @@ import com.sk89q.worldedit.command.argument.EntityRemoverConverter;
 import com.sk89q.worldedit.command.argument.EnumConverter;
 import com.sk89q.worldedit.command.argument.FactoryConverter;
 import com.sk89q.worldedit.command.argument.HeightConverter;
+import com.sk89q.worldedit.command.argument.NamedShapeConverter;
+import com.sk89q.worldedit.command.argument.NamedWarpConverter;
 import com.sk89q.worldedit.command.argument.OffsetConverter;
 import com.sk89q.worldedit.command.argument.RegionFactoryConverter;
 import com.sk89q.worldedit.command.argument.RegistryConverter;
@@ -225,6 +273,8 @@ public final class PlatformCommandManager {
         ZonedDateTimeConverter.register(commandManager);
         BooleanConverter.register(commandManager);
         EntityRemoverConverter.register(commandManager);
+        NamedShapeConverter.register(commandManager);
+        NamedWarpConverter.register(commandManager);
         RegionFactoryConverter.register(commandManager);
         WorldConverter.register(commandManager);
         SideEffectConverter.register(commandManager);
@@ -368,6 +418,21 @@ public final class PlatformCommandManager {
         );
         this.registration.register(
             commandManager,
+            BuildPartCommandsRegistration.builder(),
+            new BuildPartCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            BuildToolCommandsRegistration.builder(),
+            new BuildToolCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            AgeCommandsRegistration.builder(),
+            new AgeCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
             ChunkCommandsRegistration.builder(),
             new ChunkCommands(worldEdit)
         );
@@ -375,6 +440,16 @@ public final class PlatformCommandManager {
             commandManager,
             ClipboardCommandsRegistration.builder(),
             new ClipboardCommands()
+        );
+        this.registration.register(
+            commandManager,
+            ClipboardToolCommandsRegistration.builder(),
+            new ClipboardToolCommands()
+        );
+        this.registration.register(
+            commandManager,
+            DiffCommandsRegistration.builder(),
+            new DiffCommands()
         );
         GeneralCommands.register(
             registration,
@@ -387,10 +462,44 @@ public final class PlatformCommandManager {
             GenerationCommandsRegistration.builder(),
             new GenerationCommands(worldEdit)
         );
+        registerSubCommands(
+            "/heightmap",
+            ImmutableList.of("/hmap"),
+            "Heightmap image import/export commands",
+            HeightmapCommandsRegistration.builder(),
+            new HeightmapCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            GuidebookCommandsRegistration.builder(),
+            new GuidebookCommands(worldEdit)
+        );
         this.registration.register(
             commandManager,
             HistoryCommandsRegistration.builder(),
             new HistoryCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            HistoryBrowserCommandsRegistration.builder(),
+            new HistoryBrowserCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            LandscapeCommandsRegistration.builder(),
+            new LandscapeCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            ModelCommandsRegistration.builder(),
+            new ModelCommands(worldEdit)
+        );
+        registerSubCommands(
+            "/combine",
+            ImmutableList.of("/compound"),
+            "Build compound shapes: add, cut and keep named shapes, then blend and build them",
+            CombineCommandsRegistration.builder(),
+            new CombineCommands(worldEdit)
         );
         this.registration.register(
             commandManager,
@@ -409,6 +518,59 @@ public final class PlatformCommandManager {
         );
         this.registration.register(
             commandManager,
+            ShapeCommandsRegistration.builder(),
+            new ShapeCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            SmartSelectionCommandsRegistration.builder(),
+            new SmartSelectionCommands(worldEdit)
+        );
+        registerSubCommands(
+            "/shapedef",
+            ImmutableList.of("/shapepreset"),
+            "Save shapes with your own settings under a new name",
+            ShapePresetCommandsRegistration.builder(),
+            new ShapePresetCommands()
+        );
+        this.registration.register(
+            commandManager,
+            WarpCommandsRegistration.builder(),
+            new WarpCommands()
+        );
+        this.registration.register(
+            commandManager,
+            SkyscraperCommandsRegistration.builder(),
+            new SkyscraperCommands(worldEdit)
+        );
+        registerSubCommands(
+            "/pattern",
+            ImmutableList.of("/patterns"),
+            "Save patterns under a name and use them as #name",
+            SavedPatternCommandsRegistration.builder(),
+            new SavedPatternCommands(worldEdit)
+        );
+        registerSubCommands(
+            "/mask",
+            ImmutableList.of("/masks"),
+            "Save masks under a name and use them as #name",
+            SavedMaskCommandsRegistration.builder(),
+            new SavedMaskCommands(worldEdit)
+        );
+        registerSubCommands(
+            "/style",
+            ImmutableList.of("/buildingstyle"),
+            "List, show, save and delete building styles for //skyscraper",
+            StyleCommandsRegistration.builder(),
+            new StyleCommands()
+        );
+        this.registration.register(
+            commandManager,
+            NatureCommandsRegistration.builder(),
+            new NatureCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
             SelectionCommandsRegistration.builder(),
             new SelectionCommands(worldEdit)
         );
@@ -417,6 +579,21 @@ public final class PlatformCommandManager {
             commandManager,
             SnapshotUtilCommandsRegistration.builder(),
             new SnapshotUtilCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            PreviewCommandsRegistration.builder(),
+            new PreviewCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            EditJobCommandsRegistration.builder(),
+            new EditJobCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            TerrainPaintCommandsRegistration.builder(),
+            new TerrainPaintCommands()
         );
         ToolCommands.register(registration, commandManager, commandManagerService, worldEdit);
         this.registration.register(
@@ -511,6 +688,7 @@ public final class PlatformCommandManager {
         Actor actor = platformManager.createProxyActor(event.getActor());
         LocalSession session = worldEdit.getSessionManager().get(actor);
         Request.request().setSession(session);
+        Request.request().setDescription(event.getArguments());
         if (actor instanceof Entity entity && entity.getExtent() instanceof World world) {
             Request.request().setWorld(world);
         }
@@ -535,7 +713,8 @@ public final class PlatformCommandManager {
                     if (editSessionOpt.isPresent()) {
                         EditSession editSession = editSessionOpt.get();
                         session.remember(editSession);
-                        editSession.close();
+                        // Large edits may be applied over several ticks; nothing reads the world after this
+                        editSession.closeDeferrable();
 
                         if (config.profile) {
                             long time = System.currentTimeMillis() - start;

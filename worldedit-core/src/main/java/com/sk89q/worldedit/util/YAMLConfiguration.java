@@ -102,6 +102,10 @@ public class YAMLConfiguration extends LocalConfiguration {
 
         navigationWand = convertLegacyItem(config.getString("navigation-wand.item", navigationWand)).toLowerCase(Locale.ROOT);
         navigationWandMaxDistance = config.getInt("navigation-wand.max-distance", navigationWandMaxDistance);
+        jumptoMaxDistance = config.getInt("navigation.jumpto-max-distance", jumptoMaxDistance);
+        guidebookUrl = config.getString("guidebook-url", guidebookUrl);
+        maxConnectedSelectionDistance = config.getInt("limits.max-connected-selection-distance", maxConnectedSelectionDistance);
+        maxConnectedSelectionBlocks = config.getInt("limits.max-connected-selection-blocks", maxConnectedSelectionBlocks);
         navigationUseGlass = config.getBoolean("navigation.use-glass", navigationUseGlass);
 
         scriptTimeout = config.getInt("scripting.timeout", scriptTimeout);
@@ -110,11 +114,17 @@ public class YAMLConfiguration extends LocalConfiguration {
         calculationTimeout = config.getInt("calculation.timeout", calculationTimeout);
         maxCalculationTimeout = config.getInt("calculation.max-timeout", maxCalculationTimeout);
 
+        timeSlicedEdits = config.getBoolean("time-sliced-edits.enabled", timeSlicedEdits);
+        timeSlicedEditThreshold = config.getInt("time-sliced-edits.threshold", timeSlicedEditThreshold);
+        timeSlicedEditTickBudget = config.getInt("time-sliced-edits.tick-budget-ms", timeSlicedEditTickBudget);
+        maxPreviewBlocks = config.getInt("preview.max-blocks", maxPreviewBlocks);
+
         saveDir = config.getString("saving.dir", saveDir);
 
         allowSymlinks = config.getBoolean("files.allow-symbolic-links", false);
         LocalSession.MAX_HISTORY_SIZE = Math.max(0, config.getInt("history.size", 15));
         SessionManager.EXPIRATION_GRACE = config.getInt("history.expiration", 10) * 60 * 1000;
+        persistentHistorySize = Math.max(0, config.getInt("history.persistent-size", persistentHistorySize));
 
         showHelpInfo = config.getBoolean("show-help-on-first-use", true);
         serverSideCUI = config.getBoolean("server-side-cui", true);

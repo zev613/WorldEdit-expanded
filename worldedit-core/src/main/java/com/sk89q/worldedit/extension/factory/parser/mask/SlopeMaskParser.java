@@ -20,25 +20,19 @@
 package com.sk89q.worldedit.extension.factory.parser.mask;
 
 import com.sk89q.worldedit.WorldEdit;
-import com.sk89q.worldedit.extension.factory.parser.BracketArguments;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.extension.input.ParserContext;
-import com.sk89q.worldedit.function.mask.ExistingBlockMask;
 import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.mask.SlopeMask;
 import com.sk89q.worldedit.internal.registry.InputParser;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
- * Parses {@code #angle[min][max]}: blocks where the terrain slopes between two angles in degrees.
+ * Parser for the {@code #slope} and {@code #slope[min,max]} mask syntax.
  */
 public class SlopeMaskParser extends InputParser<Mask> {
-
-    private static final String NAME = "#angle";
-    private static final String USAGE = "#angle[minDegrees][maxDegrees]";
 
     public SlopeMaskParser(WorldEdit worldEdit) {
         super(worldEdit);
@@ -46,23 +40,54 @@ public class SlopeMaskParser extends InputParser<Mask> {
 
     @Override
     public Stream<String> getSuggestions(String input, ParserContext context) {
-        return NAME.startsWith(input.toLowerCase(Locale.ROOT)) ? Stream.of(NAME + "[") : Stream.empty();
+        if (input.isEmpty() || "#".startsWith(input)) {
+            return Stream.of("#slope");
+        }
+        String lower = input.toLowerCase(Locale.ROOT);
+        if ("#slope".startsWith(lower)) {
+            return Stream.of("#slope", "#slope[0,30]", "#slope[30,60]", "#slope[45,90]");
+        }
+        if (lower.startsWith("#slope[")) {
+            return Stream.of("#slope[0,30]", "#slope[30,60]", "#slope[45,90]").filter(s -> s.startsWith(lower));
+        }
+        return Stream.empty();
     }
 
     @Override
     public Mask parseFromInput(String input, ParserContext context) throws InputParseException {
-        if (!NAME.equals(BracketArguments.name(input))) {
+        String lower = input.toLowerCase(Locale.ROOT);
+        if (!lower.startsWith("#slope")) {
             return null;
         }
-        List<String> arguments = BracketArguments.split(input);
-        if (arguments.size() != 2) {
-            throw BracketArguments.usageError(NAME, USAGE);
+
+        double min = 35.0;
+        double max = 90.0;
+
+        if (lower.equals("#slope")) {
+            return new SlopeMask(context.requireExtent(), min, max);
         }
-        double min = BracketArguments.number(arguments.get(0));
-        double max = BracketArguments.number(arguments.get(1));
-        if (min < 0 || max > 90 || min > max) {
-            throw BracketArguments.usageError(NAME, USAGE);
+
+        if (lower.startsWith("#slope[") && lower.endsWith("]")) {
+            String inner = lower.substring(7, lower.length() - 1).trim();
+            if (inner.contains(",")) {
+                String[] parts = inner.split(",", 2);
+                try {
+                    min = Double.parseDouble(parts[0].trim());
+                    max = Double.parseDouble(parts[1].trim());
+                } catch (NumberFormatException e) {
+                    throw new InputParseException(com.sk89q.worldedit.util.formatting.text.TextComponent.of("Invalid slope angle range: " + inner), e);
+                }
+            } else if (!inner.isEmpty()) {
+                try {
+                    min = Double.parseDouble(inner);
+                    max = 90.0;
+                } catch (NumberFormatException e) {
+                    throw new InputParseException(com.sk89q.worldedit.util.formatting.text.TextComponent.of("Invalid slope angle: " + inner), e);
+                }
+            }
+            return new SlopeMask(context.requireExtent(), min, max);
         }
-        return new SlopeMask(new ExistingBlockMask(context.requireExtent()), min, max);
+
+        return null;
     }
 }

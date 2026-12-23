@@ -19,66 +19,69 @@
 
 package com.sk89q.worldedit.function.pattern;
 
-import com.google.common.collect.ImmutableList;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BaseBlock;
 
 import java.util.List;
-import java.util.function.ToIntFunction;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 /**
- * Blends from one pattern to the next along an axis, dithering the blocks in between.
+ * A pattern that blends smoothly between a list of sub-patterns along an axis with dithering.
  */
 public class GradientPattern extends AbstractPattern {
 
+    private final char axis;
+    private final double minCoord;
+    private final double maxCoord;
     private final List<Pattern> patterns;
-    private final ToIntFunction<BlockVector3> coordinate;
-    private final int min;
-    private final int max;
 
-    /**
-     * Create a new gradient.
-     *
-     * @param patterns the patterns to blend between, in order from {@code min} to {@code max}
-     * @param coordinate gets the coordinate of a position along the gradient's axis
-     * @param min the coordinate at which the gradient starts
-     * @param max the coordinate at which the gradient ends
-     */
-    public GradientPattern(List<Pattern> patterns, ToIntFunction<BlockVector3> coordinate, int min, int max) {
-        checkNotNull(coordinate);
-        checkArgument(!patterns.isEmpty(), "At least one pattern is required");
-        checkArgument(min <= max, "min must be <= max");
-        this.patterns = ImmutableList.copyOf(patterns);
-        this.coordinate = coordinate;
-        this.min = min;
-        this.max = max;
+    public GradientPattern(char axis, double minCoord, double maxCoord, List<Pattern> patterns) {
+        checkNotNull(patterns, "patterns cannot be null");
+        checkArgument(!patterns.isEmpty(), "patterns cannot be empty");
+        this.axis = Character.toLowerCase(axis);
+        if (minCoord >= maxCoord) {
+            this.minCoord = minCoord;
+            this.maxCoord = minCoord + 16.0;
+        } else {
+            this.minCoord = minCoord;
+            this.maxCoord = maxCoord;
+        }
+        this.patterns = patterns;
     }
 
     @Override
     public BaseBlock applyBlock(BlockVector3 position) {
-        return patterns.get(indexAt(position)).applyBlock(position);
+        if (patterns.size() == 1) {
+            return patterns.get(0).applyBlock(position);
+        }
+
+        double val = switch (axis) {
+            case 'x' -> position.x();
+            case 'z' -> position.z();
+            default -> position.y();
+        };
+
+        double t = (val - minCoord) / (maxCoord - minCoord);
+        t = Math.max(0.0, Math.min(1.0, t));
+
+        double posInPalette = t * (patterns.size() - 1);
+        int index = (int) Math.floor(posInPalette);
+        double fraction = posInPalette - index;
+
+        if (index >= patterns.size() - 1) {
+            return patterns.get(patterns.size() - 1).applyBlock(position);
+        }
+
+        double dither = pseudoRandom(position.x(), position.y(), position.z());
+        int chosen = (dither < fraction) ? (index + 1) : index;
+        return patterns.get(chosen).applyBlock(position);
     }
 
-    /**
-     * Get the index of the pattern used at a position.
-     *
-     * @param position the position
-     * @return an index into the list of patterns
-     */
-    public int indexAt(BlockVector3 position) {
-        int last = patterns.size() - 1;
-        if (last == 0 || max == min) {
-            return 0;
-        }
-        double fraction = (double) (coordinate.applyAsInt(position) - min) / (max - min);
-        double scaled = Math.max(0, Math.min(1, fraction)) * last;
-        int index = (int) Math.floor(scaled);
-        if (index < last && PositionHash.unit(position) < scaled - index) {
-            index++;
-        }
-        return index;
+    private static double pseudoRandom(int x, int y, int z) {
+        int h = x * 374761393 + y * 668265263 + z * 326648991;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
     }
 }

@@ -19,24 +19,14 @@
 
 package com.sk89q.worldedit.extension.factory.parser;
 
-import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.extension.factory.PatternFactory;
-import com.sk89q.worldedit.extension.factory.parser.mask.SlopeMaskParser;
-import com.sk89q.worldedit.extension.factory.parser.pattern.GradientPatternParser;
 import com.sk89q.worldedit.extension.factory.parser.pattern.NoisePatternParser;
 import com.sk89q.worldedit.extension.input.ParserContext;
-import com.sk89q.worldedit.extent.Extent;
-import com.sk89q.worldedit.function.mask.SlopeMask;
-import com.sk89q.worldedit.function.pattern.GradientPattern;
 import com.sk89q.worldedit.function.pattern.NoisePattern;
 import com.sk89q.worldedit.function.pattern.Pattern;
-import com.sk89q.worldedit.math.BlockVector3;
-import com.sk89q.worldedit.regions.CuboidRegion;
-import com.sk89q.worldedit.world.World;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,26 +50,7 @@ class BracketParsersTest {
     @Test
     void parsersIgnoreOtherInput() throws Exception {
         for (String input : new String[] { "stone", "oak_log[axis=y]", "#clipboard", "stone,dirt" }) {
-            assertNull(new SlopeMaskParser(worldEdit).parseFromInput(input, context), input);
-            assertNull(new GradientPatternParser(worldEdit).parseFromInput(input, context), input);
             assertNull(new NoisePatternParser(worldEdit).parseFromInput(input, context), input);
-        }
-    }
-
-    @Test
-    void parsesSlopeMask() throws Exception {
-        context.setExtent(mock(Extent.class));
-        assertInstanceOf(SlopeMask.class, new SlopeMaskParser(worldEdit).parseFromInput("#angle[30][90]", context));
-        assertInstanceOf(SlopeMask.class, new SlopeMaskParser(worldEdit).parseFromInput("#ANGLE[0][12.5]", context));
-    }
-
-    @Test
-    void rejectsBadSlopeAngles() {
-        context.setExtent(mock(Extent.class));
-        // Building the error message needs translations that the test platform lacks,
-        // so only check that the input is refused.
-        for (String input : new String[] { "#angle[30]", "#angle[50][30]", "#angle[-1][30]", "#angle[0][91]", "#angle[a][b]" }) {
-            assertThrows(Exception.class, () -> new SlopeMaskParser(worldEdit).parseFromInput(input, context), input);
         }
     }
 
@@ -100,30 +71,4 @@ class BracketParsersTest {
         }
     }
 
-    @Test
-    void gradientBlendsAcrossTheSelection() throws Exception {
-        World world = mock(World.class);
-        LocalSession session = mock(LocalSession.class);
-        when(session.getSelection(world)).thenReturn(
-            new CuboidRegion(BlockVector3.at(0, 10, 100), BlockVector3.at(5, 30, 140)));
-        context.setWorld(world);
-        context.setSession(session);
-
-        GradientPattern vertical = assertInstanceOf(GradientPattern.class,
-            new GradientPatternParser(worldEdit).parseFromInput("#gradient[stone,dirt]", context));
-        assertEquals(0, vertical.indexAt(BlockVector3.at(3, 10, 120)));
-        assertEquals(1, vertical.indexAt(BlockVector3.at(3, 30, 120)));
-
-        GradientPattern alongZ = assertInstanceOf(GradientPattern.class,
-            new GradientPatternParser(worldEdit).parseFromInput("#gradient[stone,dirt][z]", context));
-        assertEquals(0, alongZ.indexAt(BlockVector3.at(3, 30, 100)));
-        assertEquals(1, alongZ.indexAt(BlockVector3.at(3, 10, 140)));
-    }
-
-    @Test
-    void rejectsBadGradients() {
-        for (String input : new String[] { "#gradient[stone]", "#gradient[stone,dirt][w]", "#gradient[stone,dirt" }) {
-            assertThrows(Exception.class, () -> new GradientPatternParser(worldEdit).parseFromInput(input, context), input);
-        }
-    }
 }

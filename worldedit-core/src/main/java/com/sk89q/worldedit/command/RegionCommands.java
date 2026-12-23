@@ -19,8 +19,10 @@
 
 package com.sk89q.worldedit.command;
 
+import com.google.common.base.CharMatcher;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
+import com.sk89q.util.StringUtil;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.MaxChangedBlocksException;
@@ -30,6 +32,7 @@ import com.sk89q.worldedit.command.util.CommandPermissions;
 import com.sk89q.worldedit.command.util.CommandPermissionsConditionGenerator;
 import com.sk89q.worldedit.command.util.Logging;
 import com.sk89q.worldedit.entity.Player;
+import com.sk89q.worldedit.extension.input.ParserContext;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.extent.Extent;
 import com.sk89q.worldedit.extent.InputExtent;
@@ -56,8 +59,6 @@ import com.sk89q.worldedit.internal.expression.ExpressionException;
 import com.sk89q.worldedit.internal.util.TransformUtil;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.PathShapes;
-import com.sk89q.worldedit.math.Revolution;
-import com.sk89q.worldedit.math.RoadShape;
 import com.sk89q.worldedit.math.SurfaceScatter;
 import com.sk89q.worldedit.math.Vector3;
 import com.sk89q.worldedit.math.convolution.GaussianKernel;
@@ -65,7 +66,6 @@ import com.sk89q.worldedit.math.convolution.HeightMap;
 import com.sk89q.worldedit.math.convolution.HeightMapFilter;
 import com.sk89q.worldedit.math.convolution.SnowHeightMap;
 import com.sk89q.worldedit.math.noise.RandomNoise;
-import com.sk89q.worldedit.math.transform.AffineTransform;
 import com.sk89q.worldedit.math.transform.Transform;
 import com.sk89q.worldedit.regions.ConvexPolyhedralRegion;
 import com.sk89q.worldedit.regions.CuboidRegion;
@@ -73,14 +73,14 @@ import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.regions.RegionOperationException;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.util.SideEffectSet;
-import com.sk89q.worldedit.util.SurfaceFinder;
 import com.sk89q.worldedit.util.formatting.component.TextUtils;
 import com.sk89q.worldedit.util.formatting.text.Component;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.util.formatting.text.TranslatableComponent;
 import com.sk89q.worldedit.world.RegenOptions;
 import com.sk89q.worldedit.world.World;
-import com.sk89q.worldedit.world.block.BaseBlock;
+import com.sk89q.worldedit.world.block.BlockState;
+import com.sk89q.worldedit.world.block.BlockType;
 import com.sk89q.worldedit.world.block.BlockTypes;
 import com.sk89q.worldedit.world.generation.TreeType;
 import org.enginehub.piston.annotation.Command;
@@ -90,9 +90,8 @@ import org.enginehub.piston.annotation.param.ArgFlag;
 import org.enginehub.piston.annotation.param.Switch;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -109,11 +108,6 @@ import static com.sk89q.worldedit.regions.Regions.minimumBlockY;
  */
 @CommandContainer(superTypes = CommandPermissionsConditionGenerator.Registration.class)
 public class RegionCommands {
-
-    /** How far above or below a road's path to look for the ground. */
-    private static final int ROAD_GROUND_SEARCH = 24;
-    /** How deep to fill under a road that runs above the ground. */
-    private static final int ROAD_MAX_FILL = 16;
 
     /**
      * Create a new instance.
@@ -183,6 +177,47 @@ public class RegionCommands {
     }
 
     @Command(
+        name = "/catenary",
+        aliases = { "/cat" },
+        desc = "Draws a hanging catenary curve (rope/chain) between selection points",
+        descFooter = "Can only be used with a cuboid selection or a convex polyhedral selection"
+    )
+    @CommandPermissions("worldedit.region.catenary")
+    @Logging(REGION)
+    public int catenary(Actor actor, EditSession editSession,
+                        @Selection Region region,
+                        @Arg(desc = "The pattern of blocks to place")
+                            Pattern pattern,
+                        @Arg(desc = "The sag (droop depth) in blocks (0 for auto)", def = "0")
+                            double sag,
+                        @Arg(desc = "The thickness of the curve", def = "0")
+                            double thickness,
+                        @Switch(name = 'h', desc = "Generate only a shell")
+                            boolean shell) throws WorldEditException {
+        if (!((region instanceof CuboidRegion) || (region instanceof ConvexPolyhedralRegion))) {
+            actor.printError(TranslatableComponent.of("worldedit.line.invalid-type"));
+            return 0;
+        }
+        checkCommandArgument(thickness >= 0, "Thickness must be >= 0");
+        checkCommandArgument(sag >= 0, "Sag must be >= 0");
+        WorldEdit.getInstance().checkMaxRadius(thickness);
+
+        List<BlockVector3> vectors;
+
+        if (region instanceof CuboidRegion cuboidRegion) {
+            vectors = ImmutableList.of(cuboidRegion.getPos1(), cuboidRegion.getPos2());
+        } else {
+            ConvexPolyhedralRegion convexRegion = (ConvexPolyhedralRegion) region;
+            vectors = ImmutableList.copyOf(convexRegion.getVertices());
+        }
+
+        int blocksChanged = editSession.drawCatenary(pattern, vectors, sag, thickness, !shell);
+
+        actor.printInfo(TranslatableComponent.of("worldedit.line.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    @Command(
         name = "/curve",
         desc = "Draws a spline through selected points",
         descFooter = "Can only be used with a convex polyhedral selection"
@@ -209,36 +244,6 @@ public class RegionCommands {
         int blocksChanged = editSession.drawSpline(pattern, vectors, 0, 0, 0, 10, thickness, !shell);
 
         actor.printInfo(TranslatableComponent.of("worldedit.curve.changed", TextComponent.of(blocksChanged)));
-        return blocksChanged;
-    }
-
-    @Command(
-        name = "/rope",
-        desc = "Hangs a sagging rope between the two corners of a cuboid selection",
-        descFooter = "Can only be used with a cuboid selection"
-    )
-    @CommandPermissions("worldedit.region.rope")
-    @Logging(REGION)
-    public int rope(Actor actor, EditSession editSession,
-                    @Selection Region region,
-                    @Arg(desc = "The pattern of blocks to place")
-                        Pattern pattern,
-                    @Arg(desc = "How much longer than the straight distance the rope is, in percent", def = "10")
-                        double extraLength,
-                    @Arg(desc = "The width of the rope; more than 1 makes a hanging bridge", def = "1")
-                        int width) throws WorldEditException {
-        if (!(region instanceof CuboidRegion cuboidRegion)) {
-            actor.printError(TranslatableComponent.of("worldedit.rope.invalid-type"));
-            return 0;
-        }
-        checkCommandArgument(extraLength >= 0 && extraLength <= 300, "Extra length must be between 0 and 300");
-        checkCommandArgument(width >= 1, "Width must be >= 1");
-        WorldEdit.getInstance().checkMaxRadius(width);
-
-        int blocksChanged = setPositions(editSession, pattern,
-            PathShapes.rope(cuboidRegion.getPos1(), cuboidRegion.getPos2(), extraLength / 100, width));
-
-        actor.printInfo(TranslatableComponent.of("worldedit.rope.changed", TextComponent.of(blocksChanged)));
         return blocksChanged;
     }
 
@@ -314,181 +319,21 @@ public class RegionCommands {
     }
 
     @Command(
-        name = "/road",
-        desc = "Lays a road between cuboid selection corners or through convex polyhedral selection vertices",
-        descFooter = "The road follows the ground, cutting into slopes and filling dips.\n"
-            + "Can only be used with a cuboid selection or a convex polyhedral selection"
+        name = "/scatterblocks",
+        aliases = { "/sprinkle" },
+        desc = "Scatters single blocks at random on top of the ground in the selection",
+        descFooter = "To scatter copies of the clipboard instead, use //scatter."
     )
-    @CommandPermissions("worldedit.region.road")
+    @CommandPermissions("worldedit.region.scatterblocks")
     @Logging(REGION)
-    public int road(Actor actor, EditSession editSession,
-                    @Selection Region region,
-                    @Arg(desc = "The pattern of blocks for the road surface")
-                        Pattern pattern,
-                    @Arg(desc = "The width of the road")
-                        int width,
-                    @Arg(desc = "How many blocks to clear above the road", def = "3")
-                        int clearance,
-                    @ArgFlag(name = 'e', desc = "A different pattern for the edges of the road")
-                        Pattern edgePattern,
-                    @Switch(name = 'f', desc = "Follow the heights of the selected points instead of the ground")
-                        boolean flat,
-                    @Switch(name = 'p', desc = "Join the points with straight lines instead of a curve")
-                        boolean straight) throws WorldEditException {
-        List<BlockVector3> vectors = getPathPoints(region);
-        if (vectors == null) {
-            actor.printError(TranslatableComponent.of("worldedit.road.invalid-type"));
-            return 0;
-        }
-        checkCommandArgument(width >= 1, "Width must be >= 1");
-        checkCommandArgument(clearance >= 0 && clearance <= 32, "Clearance must be between 0 and 32");
-        checkCommandArgument(vectors.size() >= 2, "At least two points must be selected");
-        WorldEdit.getInstance().checkMaxRadius(width);
-
-        Mask ground = new ExistingBlockMask(editSession);
-        RoadShape.Ground groundLookup = flat ? null
-            : (x, z, guideY) -> SurfaceFinder.find(ground, x, guideY, z, ROAD_GROUND_SEARCH);
-        BaseBlock air = BlockTypes.AIR.getDefaultState().toBaseBlock();
-
-        int blocksChanged = 0;
-        for (RoadShape.Column column : RoadShape.compute(vectors, width, straight, groundLookup)) {
-            Pattern surface = column.edge() && edgePattern != null ? edgePattern : pattern;
-            BlockVector3 top = BlockVector3.at(column.x(), column.y(), column.z());
-            if (editSession.setBlock(top, surface)) {
-                blocksChanged++;
-            }
-            for (int up = 1; up <= clearance; up++) {
-                if (editSession.setBlock(top.add(0, up, 0), air)) {
-                    blocksChanged++;
-                }
-            }
-            // Support the road where it runs above the ground.
-            for (int down = 1; down <= ROAD_MAX_FILL; down++) {
-                BlockVector3 below = top.subtract(0, down, 0);
-                if (ground.test(below)) {
-                    break;
-                }
-                if (editSession.setBlock(below, surface)) {
-                    blocksChanged++;
-                }
-            }
-        }
-
-        actor.printInfo(TranslatableComponent.of("worldedit.road.changed", TextComponent.of(blocksChanged)));
-        return blocksChanged;
-    }
-
-    @Command(
-        name = "/scatter",
-        desc = "Scatters blocks at random on top of the ground in the selection"
-    )
-    @CommandPermissions("worldedit.region.scatter")
-    @Logging(REGION)
-    public int scatter(Actor actor, EditSession editSession,
-                       @Selection Region region,
-                       @Arg(desc = "The pattern of blocks to place")
-                           Pattern pattern,
-                       @Arg(desc = "The percentage of ground blocks to place a block on", def = "5")
-                           double density,
-                       @Arg(desc = "The least distance between two placed blocks", def = "0")
-                           double spacing) throws WorldEditException {
-        List<BlockVector3> positions = pickScatterPositions(editSession, region, density, spacing);
-
-        int blocksChanged = 0;
-        for (BlockVector3 position : positions) {
-            if (editSession.setBlock(position, pattern)) {
-                blocksChanged++;
-            }
-        }
-
-        actor.printInfo(TranslatableComponent.of("worldedit.scatter.changed", TextComponent.of(blocksChanged)));
-        return blocksChanged;
-    }
-
-    @Command(
-        name = "/scatterclipboard",
-        aliases = { "/scatterclip" },
-        desc = "Pastes the clipboard at random places on top of the ground in the selection",
-        descFooter = "Each copy is placed as //paste would place it if you stood on that spot."
-    )
-    @CommandPermissions("worldedit.region.scatter")
-    @Logging(REGION)
-    public int scatterClipboard(Actor actor, LocalSession session, EditSession editSession,
-                                @Selection Region region,
-                                @Arg(desc = "The percentage of ground blocks to paste on", def = "1")
-                                    double density,
-                                @Arg(desc = "The least distance between two copies", def = "5")
-                                    double spacing,
-                                @Switch(name = 'a', desc = "Skip air blocks")
-                                    boolean ignoreAirBlocks,
-                                @Switch(name = 'r', desc = "Turn each copy by a random quarter turn")
-                                    boolean randomRotation) throws WorldEditException {
-        ClipboardHolder holder = session.getClipboard();
-        List<BlockVector3> positions = pickScatterPositions(editSession, region, density, spacing);
-
-        Random random = new Random();
-        for (BlockVector3 position : positions) {
-            ClipboardHolder copy = new ClipboardHolder(holder.getClipboard());
-            Transform transform = holder.getTransform();
-            if (randomRotation) {
-                transform = transform.combine(new AffineTransform().rotateY(90 * random.nextInt(4)));
-            }
-            copy.setTransform(transform);
-            Operations.completeLegacy(copy.createPaste(editSession)
-                .to(position)
-                .ignoreAirBlocks(ignoreAirBlocks)
-                .build());
-        }
-
-        actor.printInfo(TranslatableComponent.of("worldedit.scatterclipboard.pasted", TextComponent.of(positions.size())));
-        return positions.size();
-    }
-
-    @Command(
-        name = "/lathe",
-        desc = "Sweeps the blocks in the selection into solid rings around a vertical axis through your position",
-        descFooter = "Select half a cross-section of a tower, dome or vase and stand at its centre. Unlike //revolve, it leaves no gaps.\n"
-            + "Angles are in degrees, starting at east (+X) and turning towards south (+Z)."
-    )
-    @CommandPermissions("worldedit.region.lathe")
-    @Logging(ORIENTATION_REGION)
-    public int lathe(Actor actor, LocalSession session, EditSession editSession,
-                       @Selection Region region,
-                       @Arg(desc = "The angle at which to start", def = "0")
-                           double startAngle,
-                       @Arg(desc = "The angle at which to stop", def = "360")
-                           double endAngle) throws WorldEditException {
-        checkCommandArgument(endAngle > startAngle, "The end angle must be greater than the start angle");
-        BlockVector3 axis = session.getPlacementPosition(actor);
-
-        Map<BlockVector3, BaseBlock> profile = new LinkedHashMap<>();
-        int reach = 0;
-        for (BlockVector3 position : region) {
-            BaseBlock block = editSession.getFullBlock(position);
-            if (!block.getBlockType().getMaterial().isAir()) {
-                profile.put(position, block);
-                reach = Math.max(reach, (int) Math.ceil(Math.hypot(position.x() - axis.x(), position.z() - axis.z())));
-            }
-        }
-        WorldEdit.getInstance().checkMaxRadius(reach);
-
-        int blocksChanged = 0;
-        Map<BlockVector3, BaseBlock> revolved = Revolution.revolve(profile, axis.x(), axis.z(), startAngle, endAngle);
-        for (Map.Entry<BlockVector3, BaseBlock> entry : revolved.entrySet()) {
-            if (editSession.setBlock(entry.getKey(), entry.getValue())) {
-                blocksChanged++;
-            }
-        }
-
-        actor.printInfo(TranslatableComponent.of("worldedit.lathe.changed", TextComponent.of(blocksChanged)));
-        return blocksChanged;
-    }
-
-    /**
-     * Pick random spots just above the ground in a region.
-     */
-    private static List<BlockVector3> pickScatterPositions(EditSession editSession, Region region,
-                                                           double density, double spacing) {
+    public int scatterBlocks(Actor actor, EditSession editSession,
+                             @Selection Region region,
+                             @Arg(desc = "The pattern of blocks to place")
+                                 Pattern pattern,
+                             @Arg(desc = "The percentage of ground blocks to place a block on", def = "5")
+                                 double density,
+                             @Arg(desc = "The least distance between two placed blocks", def = "0")
+                                 double spacing) throws WorldEditException {
         checkCommandArgument(density > 0 && density <= 100, "Density must be above 0 and at most 100");
         checkCommandArgument(spacing >= 0, "Spacing must be >= 0");
 
@@ -510,7 +355,12 @@ public class RegionCommands {
                 }
             }
         }
-        return SurfaceScatter.pick(candidates, density / 100, spacing, new Random());
+
+        int blocksChanged = setPositions(editSession, pattern,
+            new LinkedHashSet<>(SurfaceScatter.pick(candidates, density / 100, spacing, new Random())));
+
+        actor.printInfo(TranslatableComponent.of("worldedit.scatterblocks.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
     }
 
     private static List<BlockVector3> getPathPoints(Region region) {
@@ -662,6 +512,697 @@ public class RegionCommands {
         int affected = heightMap.applyChanges(changed, snowBlockCount);
         actor.printInfo(TranslatableComponent.of("worldedit.snowsmooth.changed", TextComponent.of(affected)));
         return affected;
+    }
+
+    @Command(
+        name = "/strata",
+        aliases = { "/layers" },
+        desc = "Generates geological sedimentary rock strata through the selection",
+        descFooter = "Layers the selection with palettes tilted at a dip angle and azimuth direction"
+    )
+    @CommandPermissions("worldedit.region.strata")
+    @Logging(REGION)
+    public int strata(Actor actor, World world, EditSession editSession, LocalSession session,
+                      @Selection Region region,
+                      @Arg(desc = "Comma-separated list of patterns for each layer")
+                          String patternListStr,
+                      @Arg(desc = "Thickness of each layer in blocks", def = "4")
+                          double layerThickness,
+                      @Arg(desc = "Dip angle in degrees (tilt from horizontal, 0-90)", def = "15")
+                          double dipDegrees,
+                      @Arg(desc = "Azimuth angle in degrees (0 = North, 90 = East)", def = "45")
+                          double azimuthDegrees,
+                      @Arg(desc = "Waviness factor for layer boundaries", def = "0.0")
+                          double noiseFactor) throws WorldEditException {
+        checkCommandArgument(layerThickness > 0, "Layer thickness must be > 0");
+
+        Iterable<String> rawPatterns = StringUtil.splitOutsideBrackets(patternListStr, CharMatcher.is(','));
+        List<Pattern> patterns = new ArrayList<>();
+        ParserContext context = new ParserContext();
+        context.setActor(actor);
+        context.setWorld(world);
+        context.setExtent(editSession);
+        for (String raw : rawPatterns) {
+            String trimmed = raw.trim();
+            if (!trimmed.isEmpty()) {
+                patterns.add(WorldEdit.getInstance().getPatternFactory().parseFromInput(trimmed, context));
+            }
+        }
+        checkCommandArgument(!patterns.isEmpty(), "At least one pattern must be specified");
+
+        double dipRad = Math.toRadians(dipDegrees);
+        double azRad = Math.toRadians(azimuthDegrees);
+        double ux = Math.sin(dipRad) * Math.sin(azRad);
+        double uy = Math.cos(dipRad);
+        double uz = Math.sin(dipRad) * Math.cos(azRad);
+
+        int affected = 0;
+        for (BlockVector3 pt : region) {
+            double d = pt.x() * ux + pt.y() * uy + pt.z() * uz;
+            if (noiseFactor != 0.0) {
+                d += noiseFactor * 3.0 * Math.sin(pt.x() * 0.15) * Math.cos(pt.z() * 0.15);
+            }
+            int layerIdx = (int) Math.floor(d / layerThickness);
+            int patIdx = Math.floorMod(layerIdx, patterns.size());
+            if (editSession.setBlock(pt, patterns.get(patIdx))) {
+                affected++;
+            }
+        }
+
+        actor.printInfo(TextComponent.of(affected + " blocks changed."));
+        return affected;
+    }
+
+    @Command(
+        name = "/erode",
+        desc = "Simulates thermal terrain erosion (talus/rockfall) over the selection",
+        descFooter = "Blocks on top of steep (2+ block) drops slide down onto the lowest neighboring column"
+    )
+    @CommandPermissions("worldedit.region.erode")
+    @Logging(REGION)
+    public int erode(Actor actor, EditSession editSession,
+                     @Selection Region region,
+                     @Arg(desc = "Number of iterations to perform (1-50)", def = "1")
+                         int iterations) throws WorldEditException {
+        checkCommandArgument(iterations > 0 && iterations <= 50, "Iterations must be between 1 and 50");
+        int totalChanges = 0;
+
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 max = region.getMaximumPoint();
+        int minX = min.x();
+        int minY = min.y();
+        int minZ = min.z();
+        int sizeX = max.x() - minX + 1;
+        int sizeZ = max.z() - minZ + 1;
+        int[][] offsets = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+
+        for (int iter = 0; iter < iterations; iter++) {
+            // Height map of the topmost solid block per column (only blocks inside the region count).
+            // NO_COLUMN = column not part of the region at all, minY - 1 = column in region but empty.
+            final int noColumn = Integer.MIN_VALUE;
+            int[][] heights = new int[sizeX][sizeZ];
+            BlockState[][] tops = new BlockState[sizeX][sizeZ];
+            for (int dx = 0; dx < sizeX; dx++) {
+                for (int dz = 0; dz < sizeZ; dz++) {
+                    heights[dx][dz] = noColumn;
+                    for (int y = max.y(); y >= minY; y--) {
+                        BlockVector3 pt = BlockVector3.at(minX + dx, y, minZ + dz);
+                        if (!region.contains(pt)) {
+                            continue;
+                        }
+                        if (heights[dx][dz] == noColumn) {
+                            heights[dx][dz] = minY - 1;
+                        }
+                        BlockState state = editSession.getBlock(pt);
+                        if (state.getBlockType().getMaterial().isSolid()) {
+                            heights[dx][dz] = y;
+                            tops[dx][dz] = state;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // A column may only give or receive one block per iteration, otherwise a column that
+            // both loses its top and receives a block would end up with a floating block.
+            boolean[][] touched = new boolean[sizeX][sizeZ];
+            List<BlockVector3> toRemove = new ArrayList<>();
+            List<BlockVector3> toAdd = new ArrayList<>();
+            List<BlockState> addedStates = new ArrayList<>();
+
+            for (int dx = 0; dx < sizeX; dx++) {
+                for (int dz = 0; dz < sizeZ; dz++) {
+                    int topY = heights[dx][dz];
+                    if (topY == noColumn || tops[dx][dz] == null || touched[dx][dz]) {
+                        continue;
+                    }
+                    int lowestY = topY;
+                    int lowestDx = -1;
+                    int lowestDz = -1;
+                    for (int[] off : offsets) {
+                        int ndx = dx + off[0];
+                        int ndz = dz + off[1];
+                        if (ndx < 0 || ndz < 0 || ndx >= sizeX || ndz >= sizeZ
+                            || heights[ndx][ndz] == noColumn || touched[ndx][ndz]) {
+                            continue;
+                        }
+                        if (heights[ndx][ndz] < lowestY) {
+                            lowestY = heights[ndx][ndz];
+                            lowestDx = ndx;
+                            lowestDz = ndz;
+                        }
+                    }
+                    if (lowestDx < 0 || topY - lowestY < 2) {
+                        continue;
+                    }
+                    BlockVector3 target = BlockVector3.at(minX + lowestDx, lowestY + 1, minZ + lowestDz);
+                    if (!region.contains(target)) {
+                        continue;
+                    }
+                    touched[dx][dz] = true;
+                    touched[lowestDx][lowestDz] = true;
+                    toRemove.add(BlockVector3.at(minX + dx, topY, minZ + dz));
+                    toAdd.add(target);
+                    addedStates.add(tops[dx][dz]);
+                }
+            }
+
+            if (toRemove.isEmpty()) {
+                break;
+            }
+            for (BlockVector3 rem : toRemove) {
+                if (editSession.setBlock(rem, BlockTypes.AIR.getDefaultState())) {
+                    totalChanges++;
+                }
+            }
+            for (int i = 0; i < toAdd.size(); i++) {
+                if (editSession.setBlock(toAdd.get(i), addedStates.get(i))) {
+                    totalChanges++;
+                }
+            }
+        }
+
+        actor.printInfo(TextComponent.of(totalChanges + " blocks changed."));
+        return totalChanges;
+    }
+
+    @Command(
+        name = "/weather",
+        desc = "Simulates aging, weathering, and patina on blocks in the selection"
+    )
+    @CommandPermissions("worldedit.region.weather")
+    @Logging(REGION)
+    public int weather(Actor actor, EditSession editSession,
+                       @Selection Region region,
+                       @Arg(desc = "Severity of weathering (0.0 to 1.0)", def = "0.5")
+                           double severity,
+                       @Switch(name = 'm', desc = "Add moss to surfaces/materials")
+                           boolean moss,
+                       @Switch(name = 'c', desc = "Advance copper oxidation")
+                           boolean copper) throws WorldEditException {
+        checkCommandArgument(severity >= 0.0 && severity <= 1.0, "Severity must be between 0.0 and 1.0");
+        int changed = 0;
+
+        for (BlockVector3 pt : region) {
+            BlockState state = editSession.getBlock(pt);
+            BlockType type = state.getBlockType();
+            String id = type.id();
+            String targetId = null;
+
+            double roll = pseudoRandom(pt.x(), pt.y(), pt.z());
+
+            if (id.equals("minecraft:stone_bricks")) {
+                if (roll < severity * 0.35) {
+                    targetId = "minecraft:cracked_stone_bricks";
+                } else if (moss && roll < severity * 0.7) {
+                    targetId = "minecraft:mossy_stone_bricks";
+                }
+            } else if (id.equals("minecraft:deepslate_bricks") && roll < severity * 0.4) {
+                targetId = "minecraft:cracked_deepslate_bricks";
+            } else if (id.equals("minecraft:deepslate_tiles") && roll < severity * 0.4) {
+                targetId = "minecraft:cracked_deepslate_tiles";
+            } else if (id.equals("minecraft:polished_blackstone_bricks") && roll < severity * 0.4) {
+                targetId = "minecraft:cracked_polished_blackstone_bricks";
+            } else if (moss) {
+                if (id.equals("minecraft:cobblestone") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_cobblestone";
+                } else if (id.equals("minecraft:cobblestone_stairs") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_cobblestone_stairs";
+                } else if (id.equals("minecraft:cobblestone_slab") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_cobblestone_slab";
+                } else if (id.equals("minecraft:cobblestone_wall") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_cobblestone_wall";
+                } else if (id.equals("minecraft:stone_brick_stairs") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_stone_brick_stairs";
+                } else if (id.equals("minecraft:stone_brick_slab") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_stone_brick_slab";
+                } else if (id.equals("minecraft:stone_brick_wall") && roll < severity * 0.5) {
+                    targetId = "minecraft:mossy_stone_brick_wall";
+                }
+            }
+
+            if (copper && targetId == null && roll < severity
+                && id.startsWith("minecraft:") && id.contains("copper") && !id.contains("waxed")) {
+                // Advance one oxidation stage. Targets that do not exist (e.g. copper_ore) are skipped below.
+                String path = id.substring("minecraft:".length());
+                if (path.startsWith("exposed_")) {
+                    targetId = "minecraft:weathered_" + path.substring("exposed_".length());
+                } else if (path.startsWith("weathered_")) {
+                    targetId = "minecraft:oxidized_" + path.substring("weathered_".length());
+                } else if (path.equals("copper_block")) {
+                    targetId = "minecraft:exposed_copper";
+                } else if (!path.startsWith("oxidized_")) {
+                    targetId = "minecraft:exposed_" + path;
+                }
+            }
+
+            if (targetId != null) {
+                BlockType targetType = BlockTypes.get(targetId);
+                if (targetType != null) {
+                    BlockState newState = transferBlockProperties(state, targetType);
+                    if (editSession.setBlock(pt, newState)) {
+                        changed++;
+                    }
+                }
+            }
+        }
+
+        actor.printInfo(TextComponent.of(changed + " blocks weathered."));
+        return changed;
+    }
+
+    private static BlockState transferBlockProperties(BlockState original, BlockType newType) {
+        BlockState result = newType.getDefaultState();
+        for (com.sk89q.worldedit.registry.state.Property<?> prop : original.getStates().keySet()) {
+            com.sk89q.worldedit.registry.state.Property<?> targetProp = newType.getProperty(prop.name());
+            if (targetProp != null) {
+                result = applyPropertyUnchecked(result, targetProp, original.getState(prop));
+            }
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <V> BlockState applyPropertyUnchecked(BlockState state, com.sk89q.worldedit.registry.state.Property<V> prop, Object value) {
+        try {
+            return state.with(prop, (V) value);
+        } catch (Exception _) {
+            // Property not compatible with target block state, return original
+            return state;
+        }
+    }
+
+    private static double pseudoRandom(int x, int y, int z) {
+        int h = x * 374761393 + y * 668265263 + z * 326648991;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return ((h ^ (h >>> 16)) & 0x7FFFFFFF) / (double) 0x7FFFFFFF;
+    }
+
+    @Command(
+        name = "/autostairs",
+        aliases = { "/autostair" },
+        desc = "Automatically detects step slopes and places oriented stairs and slabs"
+    )
+    @CommandPermissions("worldedit.region.autostairs")
+    @Logging(REGION)
+    public int autoStairs(Actor actor, EditSession editSession,
+                          @Selection Region region,
+                          @Arg(desc = "The stair pattern/material to place")
+                              Pattern stairPattern,
+                          @Arg(desc = "Optional slab pattern for gentle steps", def = "")
+                              Pattern slabPattern,
+                          @Switch(name = 'u', desc = "Detect upside-down / ceiling stairs")
+                              boolean upsideDown) throws WorldEditException {
+        int vDir = upsideDown ? -1 : 1;
+        int changed = 0;
+
+        for (BlockVector3 pt : region) {
+            BlockState current = editSession.getBlock(pt);
+            if (current.getBlockType().getMaterial().isAir()) {
+                continue;
+            }
+            BlockVector3 above = pt.add(0, vDir, 0);
+            if (!editSession.getBlock(above).getBlockType().getMaterial().isAir()) {
+                continue;
+            }
+
+            boolean higherNorth = !editSession.getBlock(pt.add(0, vDir, -1)).getBlockType().getMaterial().isAir();
+            boolean higherSouth = !editSession.getBlock(pt.add(0, vDir, 1)).getBlockType().getMaterial().isAir();
+            boolean higherEast = !editSession.getBlock(pt.add(1, vDir, 0)).getBlockType().getMaterial().isAir();
+            boolean higherWest = !editSession.getBlock(pt.add(-1, vDir, 0)).getBlockType().getMaterial().isAir();
+
+            boolean lowerNorth = editSession.getBlock(pt.add(0, 0, -1)).getBlockType().getMaterial().isAir();
+            boolean lowerSouth = editSession.getBlock(pt.add(0, 0, 1)).getBlockType().getMaterial().isAir();
+            boolean lowerEast = editSession.getBlock(pt.add(1, 0, 0)).getBlockType().getMaterial().isAir();
+            boolean lowerWest = editSession.getBlock(pt.add(-1, 0, 0)).getBlockType().getMaterial().isAir();
+
+            int higherCount = (higherNorth ? 1 : 0) + (higherSouth ? 1 : 0) + (higherEast ? 1 : 0) + (higherWest ? 1 : 0);
+            int lowerCount = (lowerNorth ? 1 : 0) + (lowerSouth ? 1 : 0) + (lowerEast ? 1 : 0) + (lowerWest ? 1 : 0);
+
+            if (higherCount == 0 && lowerCount == 0) {
+                continue;
+            }
+
+            if (slabPattern != null && higherCount == 0 && lowerCount == 1) {
+                BlockState slabState = slabPattern.applyBlock(pt).toImmutableState();
+                var typeProp = slabState.getBlockType().getProperty("type");
+                if (typeProp != null) {
+                    slabState = applyPropertyString(slabState, typeProp, upsideDown ? "top" : "bottom");
+                }
+                if (editSession.setBlock(pt, slabState)) {
+                    changed++;
+                }
+                continue;
+            }
+
+            String facing;
+            String shape = "straight";
+
+            if (higherNorth && !higherSouth) {
+                facing = "south";
+                if (higherWest) {
+                    shape = "inner_right";
+                } else if (higherEast) {
+                    shape = "inner_left";
+                } else if (lowerWest) {
+                    shape = "outer_right";
+                } else if (lowerEast) {
+                    shape = "outer_left";
+                }
+            } else if (higherSouth && !higherNorth) {
+                facing = "north";
+                if (higherEast) {
+                    shape = "inner_right";
+                } else if (higherWest) {
+                    shape = "inner_left";
+                } else if (lowerEast) {
+                    shape = "outer_right";
+                } else if (lowerWest) {
+                    shape = "outer_left";
+                }
+            } else if (higherWest && !higherEast) {
+                facing = "east";
+                if (higherSouth) {
+                    shape = "inner_right";
+                } else if (higherNorth) {
+                    shape = "inner_left";
+                } else if (lowerSouth) {
+                    shape = "outer_right";
+                } else if (lowerNorth) {
+                    shape = "outer_left";
+                }
+            } else if (higherEast && !higherWest) {
+                facing = "west";
+                if (higherNorth) {
+                    shape = "inner_right";
+                } else if (higherSouth) {
+                    shape = "inner_left";
+                } else if (lowerNorth) {
+                    shape = "outer_right";
+                } else if (lowerSouth) {
+                    shape = "outer_left";
+                }
+            } else if (lowerNorth && !lowerSouth) {
+                facing = "north";
+                if (lowerEast) {
+                    shape = "outer_right";
+                } else if (lowerWest) {
+                    shape = "outer_left";
+                }
+            } else if (lowerSouth && !lowerNorth) {
+                facing = "south";
+                if (lowerWest) {
+                    shape = "outer_right";
+                } else if (lowerEast) {
+                    shape = "outer_left";
+                }
+            } else if (lowerEast && !lowerWest) {
+                facing = "east";
+                if (lowerSouth) {
+                    shape = "outer_right";
+                } else if (lowerNorth) {
+                    shape = "outer_left";
+                }
+            } else if (lowerWest && !lowerEast) {
+                facing = "west";
+                if (lowerNorth) {
+                    shape = "outer_right";
+                } else if (lowerSouth) {
+                    shape = "outer_left";
+                }
+            } else {
+                continue;
+            }
+
+            BlockState targetState = stairPattern.applyBlock(pt).toImmutableState();
+            var bType = targetState.getBlockType();
+            var facingProp = bType.getProperty("facing");
+            var halfProp = bType.getProperty("half");
+            var shapeProp = bType.getProperty("shape");
+
+            if (facingProp != null) {
+                targetState = applyPropertyString(targetState, facingProp, facing);
+            }
+            if (halfProp != null) {
+                targetState = applyPropertyString(targetState, halfProp, upsideDown ? "top" : "bottom");
+            }
+            if (shapeProp != null) {
+                targetState = applyPropertyString(targetState, shapeProp, shape);
+            }
+
+            if (editSession.setBlock(pt, targetState)) {
+                changed++;
+            }
+        }
+
+        actor.printInfo(TextComponent.of(changed + " stair blocks placed and oriented."));
+        return changed;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <V> BlockState applyPropertyString(BlockState state, com.sk89q.worldedit.registry.state.Property<V> prop, String valStr) {
+        try {
+            V val = prop.getValueFor(valStr);
+            if (val != null) {
+                return state.with(prop, val);
+            }
+        } catch (Exception _) {
+            // Ignored if property value is invalid
+        }
+        return state;
+    }
+
+    @Command(
+        name = "/roof",
+        desc = "Generates a parametric roof (gable, hip, shed, curved, or mansard) over the selected region"
+    )
+    @CommandPermissions("worldedit.region.roof")
+    @Logging(REGION)
+    public int roof(Actor actor, EditSession editSession,
+                    @Selection Region region,
+                    @Arg(desc = "Roof type: gable, hip, shed, curved, or mansard", def = "gable")
+                        String type,
+                    @Arg(desc = "The pattern of blocks to generate the roof with")
+                        Pattern pattern,
+                    @Arg(desc = "Overhang distance in blocks", def = "0")
+                        int overhang,
+                    @Arg(desc = "Pitch / height multiplier", def = "1.0")
+                        double pitch,
+                    @Switch(name = 'h', desc = "Generate hollow roof shell only")
+                        boolean hollow) throws WorldEditException {
+        checkCommandArgument(overhang >= 0, "Overhang must be >= 0");
+        checkCommandArgument(pitch > 0, "Pitch must be > 0");
+
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 max = region.getMaximumPoint();
+        int minX = min.x() - overhang;
+        int maxX = max.x() + overhang;
+        int minZ = min.z() - overhang;
+        int maxZ = max.z() + overhang;
+
+        int regionHeight = max.y() - min.y();
+        int baseY = (regionHeight > 1) ? min.y() : max.y();
+        double spanX = Math.max(1.0, (maxX - minX));
+        double spanZ = Math.max(1.0, (maxZ - minZ));
+        double halfSpan = Math.max(1.0, Math.min(spanX, spanZ) / 2.0);
+        double targetHeight = (regionHeight > 1) ? regionHeight : (halfSpan * pitch);
+
+        String roofType = type.toLowerCase(java.util.Locale.ROOT);
+        int changed = 0;
+
+        int sizeX = maxX - minX + 1;
+        int sizeZ = maxZ - minZ + 1;
+        int[][] heights = new int[sizeX][sizeZ];
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                double t;
+                switch (roofType) {
+                    case "hip" -> {
+                        double distX = Math.min(x - minX, maxX - x);
+                        double distZ = Math.min(z - minZ, maxZ - z);
+                        t = Math.min(1.0, Math.min(distX, distZ) / halfSpan);
+                    }
+                    case "shed" -> {
+                        t = (spanX > 0) ? (x - minX) / spanX : 0.0;
+                    }
+                    case "curved" -> {
+                        double distX = Math.min(x - minX, maxX - x);
+                        t = Math.min(1.0, distX / (spanX / 2.0));
+                        t = Math.pow(t, 0.65);
+                    }
+                    case "mansard" -> {
+                        double distX = Math.min(x - minX, maxX - x);
+                        double distZ = Math.min(z - minZ, maxZ - z);
+                        double rawDist = Math.min(1.0, Math.min(distX, distZ) / halfSpan);
+                        t = (rawDist < 0.4) ? (rawDist / 0.4) * 0.7 : 0.7 + ((rawDist - 0.4) / 0.6) * 0.3;
+                    }
+                    case "gable" -> {
+                        if (spanX <= spanZ) {
+                            double distX = Math.min(x - minX, maxX - x);
+                            t = Math.min(1.0, distX / (spanX / 2.0));
+                        } else {
+                            double distZ = Math.min(z - minZ, maxZ - z);
+                            t = Math.min(1.0, distZ / (spanZ / 2.0));
+                        }
+                    }
+                    default -> {
+                        if (spanX <= spanZ) {
+                            double distX = Math.min(x - minX, maxX - x);
+                            t = Math.min(1.0, distX / (spanX / 2.0));
+                        } else {
+                            double distZ = Math.min(z - minZ, maxZ - z);
+                            t = Math.min(1.0, distZ / (spanZ / 2.0));
+                        }
+                    }
+                }
+                heights[x - minX][z - minZ] = baseY + (int) Math.round(t * targetHeight);
+            }
+        }
+
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                int topY = heights[x - minX][z - minZ];
+                int startY;
+                if (hollow) {
+                    int minNeighbor = topY;
+                    if (x > minX) {
+                        minNeighbor = Math.min(minNeighbor, heights[x - minX - 1][z - minZ]);
+                    }
+                    if (x < maxX) {
+                        minNeighbor = Math.min(minNeighbor, heights[x - minX + 1][z - minZ]);
+                    }
+                    if (z > minZ) {
+                        minNeighbor = Math.min(minNeighbor, heights[x - minX][z - minZ - 1]);
+                    }
+                    if (z < maxZ) {
+                        minNeighbor = Math.min(minNeighbor, heights[x - minX][z - minZ + 1]);
+                    }
+                    startY = Math.max(baseY, minNeighbor);
+                } else {
+                    startY = baseY;
+                }
+
+                for (int y = startY; y <= topY; y++) {
+                    BlockVector3 pt = BlockVector3.at(x, y, z);
+                    if (editSession.setBlock(pt, pattern)) {
+                        changed++;
+                    }
+                }
+            }
+        }
+
+        actor.printInfo(TextComponent.of(changed + " blocks placed for " + roofType + " roof."));
+        return changed;
+    }
+
+    @Command(
+        name = "/insetfaces",
+        aliases = { "/insetface", "/panelinset" },
+        desc = "Insets the outer surface faces of the selection by a given border margin, creating panels or recesses"
+    )
+    @CommandPermissions("worldedit.region.insetfaces")
+    @Logging(REGION)
+    public int insetFaces(Actor actor, EditSession editSession,
+                          @Selection Region region,
+                          @Arg(desc = "Border margin to inset from face boundaries (in blocks)", def = "1")
+                              int margin,
+                          @Arg(desc = "The pattern to set in the inset panel")
+                              Pattern pattern,
+                          @Arg(desc = "Depth of recess into the wall (positive = recessed, 0 = surface panel)", def = "1")
+                              int depth) throws WorldEditException {
+        checkCommandArgument(margin >= 0, "Margin must be >= 0");
+        checkCommandArgument(depth >= 0, "Depth must be >= 0");
+
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 max = region.getMaximumPoint();
+        int changed = 0;
+
+        // North face (z = min.z())
+        if (min.x() + margin <= max.x() - margin && min.y() + margin <= max.y() - margin) {
+            changed += applyInsetFace(editSession, pattern,
+                min.x() + margin, max.x() - margin,
+                min.y() + margin, max.y() - margin,
+                min.z(), BlockVector3.at(0, 0, 1), depth, 0);
+        }
+
+        // South face (z = max.z())
+        if (max.z() != min.z() && min.x() + margin <= max.x() - margin && min.y() + margin <= max.y() - margin) {
+            changed += applyInsetFace(editSession, pattern,
+                min.x() + margin, max.x() - margin,
+                min.y() + margin, max.y() - margin,
+                max.z(), BlockVector3.at(0, 0, -1), depth, 0);
+        }
+
+        // West face (x = min.x())
+        if (min.z() + margin <= max.z() - margin && min.y() + margin <= max.y() - margin) {
+            changed += applyInsetFace(editSession, pattern,
+                min.z() + margin, max.z() - margin,
+                min.y() + margin, max.y() - margin,
+                min.x(), BlockVector3.at(1, 0, 0), depth, 1);
+        }
+
+        // East face (x = max.x())
+        if (max.x() != min.x() && min.z() + margin <= max.z() - margin && min.y() + margin <= max.y() - margin) {
+            changed += applyInsetFace(editSession, pattern,
+                min.z() + margin, max.z() - margin,
+                min.y() + margin, max.y() - margin,
+                max.x(), BlockVector3.at(-1, 0, 0), depth, 1);
+        }
+
+        // Down face (y = min.y())
+        if (min.x() + margin <= max.x() - margin && min.z() + margin <= max.z() - margin) {
+            changed += applyInsetFace(editSession, pattern,
+                min.x() + margin, max.x() - margin,
+                min.z() + margin, max.z() - margin,
+                min.y(), BlockVector3.at(0, 1, 0), depth, 2);
+        }
+
+        // Up face (y = max.y())
+        if (max.y() != min.y() && min.x() + margin <= max.x() - margin && min.z() + margin <= max.z() - margin) {
+            changed += applyInsetFace(editSession, pattern,
+                min.x() + margin, max.x() - margin,
+                min.z() + margin, max.z() - margin,
+                max.y(), BlockVector3.at(0, -1, 0), depth, 2);
+        }
+
+        actor.printInfo(TextComponent.of(changed + " blocks updated with inset detailing."));
+        return changed;
+    }
+
+    private static int applyInsetFace(EditSession editSession, Pattern pattern,
+                                      int minU, int maxU, int minV, int maxV,
+                                      int fixedCoord, BlockVector3 inward, int depth, int planeType)
+            throws WorldEditException {
+        int count = 0;
+        BlockType airType = com.sk89q.worldedit.world.block.BlockTypes.AIR;
+        for (int u = minU; u <= maxU; u++) {
+            for (int v = minV; v <= maxV; v++) {
+                BlockVector3 surfacePt = switch (planeType) {
+                    case 0 -> BlockVector3.at(u, v, fixedCoord);
+                    case 1 -> BlockVector3.at(fixedCoord, v, u);
+                    default -> BlockVector3.at(u, fixedCoord, v);
+                };
+
+                if (depth == 0) {
+                    if (editSession.setBlock(surfacePt, pattern)) {
+                        count++;
+                    }
+                } else {
+                    for (int d = 0; d < depth; d++) {
+                        BlockVector3 carvePt = surfacePt.add(inward.multiply(d));
+                        if (airType != null && editSession.setBlock(carvePt, airType.getDefaultState())) {
+                            count++;
+                        }
+                    }
+                    BlockVector3 backPt = surfacePt.add(inward.multiply(depth));
+                    if (editSession.setBlock(backPt, pattern)) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
     }
 
     @Command(

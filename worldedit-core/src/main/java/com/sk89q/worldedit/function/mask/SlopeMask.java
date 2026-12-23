@@ -19,71 +19,70 @@
 
 package com.sk89q.worldedit.function.mask;
 
+import com.sk89q.worldedit.extent.Extent;
 import com.sk89q.worldedit.math.BlockVector3;
-import com.sk89q.worldedit.util.SurfaceFinder;
+import com.sk89q.worldedit.world.block.BlockState;
 
-import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 
 /**
- * Matches ground blocks where the terrain around them has a slope within a range of angles.
- *
- * <p>
- * The slope is measured from the heights of the four neighbouring columns: 0 degrees is flat
- * ground and angles near 90 degrees are cliffs.
- * </p>
+ * A mask that matches blocks based on their surface terrain slope in degrees.
+ * Flat ground is 0 degrees, a 1:1 diagonal slope is 45 degrees, and sheer vertical cliffs approach 90 degrees.
  */
-public class SlopeMask extends AbstractMask {
+public class SlopeMask extends AbstractExtentMask {
 
-    private static final int SEARCH_RANGE = 8;
-
-    private final Mask ground;
     private final double minAngle;
     private final double maxAngle;
 
     /**
-     * Create a new slope mask.
+     * Create a new slope mask for a given angle range in degrees [0, 90].
      *
-     * @param ground a mask matching the blocks that count as ground
-     * @param minAngle the lowest matching slope in degrees
-     * @param maxAngle the highest matching slope in degrees
+     * @param extent The extent to check against
+     * @param minAngle The minimum slope angle in degrees
+     * @param maxAngle The maximum slope angle in degrees
      */
-    public SlopeMask(Mask ground, double minAngle, double maxAngle) {
-        checkNotNull(ground);
-        checkArgument(minAngle <= maxAngle, "minAngle must be <= maxAngle");
-        this.ground = ground;
-        this.minAngle = minAngle;
-        this.maxAngle = maxAngle;
+    public SlopeMask(Extent extent, double minAngle, double maxAngle) {
+        super(extent);
+        this.minAngle = Math.max(0.0, Math.min(90.0, minAngle));
+        this.maxAngle = Math.max(0.0, Math.min(90.0, maxAngle));
     }
 
     @Override
     public boolean test(BlockVector3 vector) {
-        if (!ground.test(vector)) {
+        Extent extent = getExtent();
+        BlockState current = extent.getBlock(vector);
+        if (current.getBlockType().getMaterial().isAir()) {
             return false;
         }
-        double angle = getAngle(vector);
-        return angle >= minAngle && angle <= maxAngle;
-    }
 
-    /**
-     * Get the slope of the terrain around a position.
-     *
-     * @param vector the position
-     * @return the slope in degrees, from 0 (flat) to just under 90
-     */
-    public double getAngle(BlockVector3 vector) {
         int x = vector.x();
         int y = vector.y();
         int z = vector.z();
-        double slopeX = (SurfaceFinder.find(ground, x + 1, y, z, SEARCH_RANGE)
-            - SurfaceFinder.find(ground, x - 1, y, z, SEARCH_RANGE)) / 2.0;
-        double slopeZ = (SurfaceFinder.find(ground, x, y, z + 1, SEARCH_RANGE)
-            - SurfaceFinder.find(ground, x, y, z - 1, SEARCH_RANGE)) / 2.0;
-        return Math.toDegrees(Math.atan(Math.hypot(slopeX, slopeZ)));
+
+        int hXPlus = findSurfaceY(extent, x + 1, y, z);
+        int hXMinus = findSurfaceY(extent, x - 1, y, z);
+        int hZPlus = findSurfaceY(extent, x, y, z + 1);
+        int hZMinus = findSurfaceY(extent, x, y, z - 1);
+
+        double dx = (hXPlus - hXMinus) / 2.0;
+        double dz = (hZPlus - hZMinus) / 2.0;
+        double gradient = Math.hypot(dx, dz);
+        double angle = Math.toDegrees(Math.atan(gradient));
+
+        return angle >= minAngle && angle <= maxAngle;
     }
 
-    @Override
-    public Mask2D toMask2D() {
-        return null;
+    private static int findSurfaceY(Extent extent, int nx, int baseY, int nz) {
+        // Search vertically within [-6, +6] for the highest solid block in the neighboring column
+        for (int dy = 6; dy >= -6; dy--) {
+            int checkY = baseY + dy;
+            BlockState state = extent.getBlock(BlockVector3.at(nx, checkY, nz));
+            if (state.getBlockType().getMaterial().isSolid()) {
+                BlockState above = extent.getBlock(BlockVector3.at(nx, checkY + 1, nz));
+                if (!above.getBlockType().getMaterial().isSolid()) {
+                    return checkY;
+                }
+            }
+        }
+        return baseY;
     }
 }
