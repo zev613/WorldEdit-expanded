@@ -36,6 +36,7 @@ import com.sk89q.worldedit.extension.factory.parser.mask.NoiseMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.OffsetMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.ProximityMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.RegionMaskParser;
+import com.sk89q.worldedit.extension.factory.parser.mask.SlopeMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.SolidMaskParser;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.extension.input.NoMatchException;
@@ -78,6 +79,7 @@ public final class MaskFactory extends AbstractFactory<Mask> {
         register(new RegionMaskParser(worldEdit));
         register(new OffsetMaskParser(worldEdit));
         register(new ProximityMaskParser(worldEdit));
+        register(new SlopeMaskParser(worldEdit));
         register(new NoiseMaskParser(worldEdit));
         register(new BlockStateMaskParser(worldEdit));
         register(new NegateMaskParser(worldEdit));

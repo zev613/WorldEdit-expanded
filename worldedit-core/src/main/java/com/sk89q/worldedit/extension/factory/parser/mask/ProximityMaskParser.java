@@ -20,6 +20,7 @@
 package com.sk89q.worldedit.extension.factory.parser.mask;
 
 import com.sk89q.worldedit.WorldEdit;
+import com.sk89q.worldedit.extension.factory.parser.BracketArguments;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.extension.input.ParserContext;
 import com.sk89q.worldedit.function.mask.BoundedHeightMask;
@@ -64,18 +65,13 @@ public class ProximityMaskParser extends InputParser<Mask> {
 
     @Override
     public Mask parseFromInput(String input, ParserContext context) throws InputParseException {
-        int bracket = input.indexOf('[');
-        if (bracket < 0) {
+        String name = BracketArguments.name(input);
+        if (name == null || !NAMES.contains(name)) {
             return null;
         }
-        String name = input.substring(0, bracket).toLowerCase(Locale.ROOT);
-        if (!NAMES.contains(name)) {
-            return null;
-        }
-        List<String> arguments = splitArguments(input, bracket);
+        List<String> arguments = BracketArguments.split(input);
         if (arguments.size() != 2) {
-            throw new InputParseException(TranslatableComponent.of(
-                "worldedit.error.parser.proximity.arguments", TextComponent.of(name), TextComponent.of(usage(name))));
+            throw BracketArguments.usageError(name, usage(name));
         }
 
         if (name.equals("#y")) {
@@ -131,42 +127,6 @@ public class ProximityMaskParser extends InputParser<Mask> {
     }
 
     private static int parseInt(String text) throws InputParseException {
-        try {
-            return Integer.parseInt(text.trim());
-        } catch (NumberFormatException _) {
-            throw new InputParseException(TranslatableComponent.of(
-                "worldedit.error.parser.proximity.invalid-number", TextComponent.of(text)));
-        }
-    }
-
-    /**
-     * Split {@code name[a][b]} into its bracketed arguments, keeping nested brackets intact.
-     */
-    private static List<String> splitArguments(String input, int start) throws InputParseException {
-        List<String> arguments = new ArrayList<>();
-        int depth = 0;
-        int argumentStart = -1;
-        for (int i = start; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (c == '[') {
-                if (depth++ == 0) {
-                    argumentStart = i + 1;
-                }
-            } else if (c == ']') {
-                if (--depth == 0) {
-                    arguments.add(input.substring(argumentStart, i));
-                } else if (depth < 0) {
-                    break;
-                }
-            } else if (depth == 0) {
-                depth = -1;
-                break;
-            }
-        }
-        if (depth != 0) {
-            throw new InputParseException(TranslatableComponent.of(
-                "worldedit.error.parser.hanging-lbracket", TextComponent.of(input)));
-        }
-        return arguments;
+        return (int) BracketArguments.number(text);
     }
 }

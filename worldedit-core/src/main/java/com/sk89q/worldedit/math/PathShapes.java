@@ -189,7 +189,7 @@ public final class PathShapes {
         }
     }
 
-    private static DoubleFunction<Vector3> polyline(List<BlockVector3> points) {
+    static DoubleFunction<Vector3> polyline(List<BlockVector3> points) {
         double[] travelled = new double[points.size()];
         for (int i = 1; i < points.size(); i++) {
             travelled[i] = travelled[i - 1] + points.get(i).toVector3().distance(points.get(i - 1).toVector3());
@@ -208,7 +208,7 @@ public final class PathShapes {
         };
     }
 
-    private static DoubleFunction<Vector3> spline(List<BlockVector3> points) {
+    static DoubleFunction<Vector3> spline(List<BlockVector3> points) {
         List<Node> nodes = new ArrayList<>(points.size());
         for (BlockVector3 point : points) {
             nodes.add(new Node(center(point)));

@@ -22,6 +22,8 @@ package com.sk89q.worldedit.extension.factory;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.extension.factory.parser.pattern.BlockCategoryPatternParser;
 import com.sk89q.worldedit.extension.factory.parser.pattern.ClipboardPatternParser;
+import com.sk89q.worldedit.extension.factory.parser.pattern.GradientPatternParser;
+import com.sk89q.worldedit.extension.factory.parser.pattern.NoisePatternParser;
 import com.sk89q.worldedit.extension.factory.parser.pattern.RandomPatternParser;
 import com.sk89q.worldedit.extension.factory.parser.pattern.RandomStatePatternParser;
 import com.sk89q.worldedit.extension.factory.parser.pattern.SingleBlockPatternParser;
@@ -47,6 +49,8 @@ public final class PatternFactory extends AbstractFactory<Pattern> {
         super(worldEdit, new SingleBlockPatternParser(worldEdit));
 
         // split and parse each sub-pattern
+        register(new GradientPatternParser(worldEdit));
+        register(new NoisePatternParser(worldEdit));
         register(new RandomPatternParser(worldEdit));
 
         // individual patterns

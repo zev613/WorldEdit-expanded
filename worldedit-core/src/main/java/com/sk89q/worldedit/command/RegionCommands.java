@@ -56,12 +56,16 @@ import com.sk89q.worldedit.internal.expression.ExpressionException;
 import com.sk89q.worldedit.internal.util.TransformUtil;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.PathShapes;
+import com.sk89q.worldedit.math.Revolution;
+import com.sk89q.worldedit.math.RoadShape;
+import com.sk89q.worldedit.math.SurfaceScatter;
 import com.sk89q.worldedit.math.Vector3;
 import com.sk89q.worldedit.math.convolution.GaussianKernel;
 import com.sk89q.worldedit.math.convolution.HeightMap;
 import com.sk89q.worldedit.math.convolution.HeightMapFilter;
 import com.sk89q.worldedit.math.convolution.SnowHeightMap;
 import com.sk89q.worldedit.math.noise.RandomNoise;
+import com.sk89q.worldedit.math.transform.AffineTransform;
 import com.sk89q.worldedit.math.transform.Transform;
 import com.sk89q.worldedit.regions.ConvexPolyhedralRegion;
 import com.sk89q.worldedit.regions.CuboidRegion;
@@ -69,12 +73,15 @@ import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.regions.RegionOperationException;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.util.SideEffectSet;
+import com.sk89q.worldedit.util.SurfaceFinder;
 import com.sk89q.worldedit.util.formatting.component.TextUtils;
 import com.sk89q.worldedit.util.formatting.text.Component;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import com.sk89q.worldedit.util.formatting.text.TranslatableComponent;
 import com.sk89q.worldedit.world.RegenOptions;
 import com.sk89q.worldedit.world.World;
+import com.sk89q.worldedit.world.block.BaseBlock;
+import com.sk89q.worldedit.world.block.BlockTypes;
 import com.sk89q.worldedit.world.generation.TreeType;
 import org.enginehub.piston.annotation.Command;
 import org.enginehub.piston.annotation.CommandContainer;
@@ -83,7 +90,10 @@ import org.enginehub.piston.annotation.param.ArgFlag;
 import org.enginehub.piston.annotation.param.Switch;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static com.sk89q.worldedit.command.util.Logging.LogMode.ALL;
@@ -99,6 +109,11 @@ import static com.sk89q.worldedit.regions.Regions.minimumBlockY;
  */
 @CommandContainer(superTypes = CommandPermissionsConditionGenerator.Registration.class)
 public class RegionCommands {
+
+    /** How far above or below a road's path to look for the ground. */
+    private static final int ROAD_GROUND_SEARCH = 24;
+    /** How deep to fill under a road that runs above the ground. */
+    private static final int ROAD_MAX_FILL = 16;
 
     /**
      * Create a new instance.
@@ -296,6 +311,206 @@ public class RegionCommands {
 
         actor.printInfo(TranslatableComponent.of("worldedit.dashes.changed", TextComponent.of(blocksChanged)));
         return blocksChanged;
+    }
+
+    @Command(
+        name = "/road",
+        desc = "Lays a road between cuboid selection corners or through convex polyhedral selection vertices",
+        descFooter = "The road follows the ground, cutting into slopes and filling dips.\n"
+            + "Can only be used with a cuboid selection or a convex polyhedral selection"
+    )
+    @CommandPermissions("worldedit.region.road")
+    @Logging(REGION)
+    public int road(Actor actor, EditSession editSession,
+                    @Selection Region region,
+                    @Arg(desc = "The pattern of blocks for the road surface")
+                        Pattern pattern,
+                    @Arg(desc = "The width of the road")
+                        int width,
+                    @Arg(desc = "How many blocks to clear above the road", def = "3")
+                        int clearance,
+                    @ArgFlag(name = 'e', desc = "A different pattern for the edges of the road")
+                        Pattern edgePattern,
+                    @Switch(name = 'f', desc = "Follow the heights of the selected points instead of the ground")
+                        boolean flat,
+                    @Switch(name = 'p', desc = "Join the points with straight lines instead of a curve")
+                        boolean straight) throws WorldEditException {
+        List<BlockVector3> vectors = getPathPoints(region);
+        if (vectors == null) {
+            actor.printError(TranslatableComponent.of("worldedit.road.invalid-type"));
+            return 0;
+        }
+        checkCommandArgument(width >= 1, "Width must be >= 1");
+        checkCommandArgument(clearance >= 0 && clearance <= 32, "Clearance must be between 0 and 32");
+        checkCommandArgument(vectors.size() >= 2, "At least two points must be selected");
+        WorldEdit.getInstance().checkMaxRadius(width);
+
+        Mask ground = new ExistingBlockMask(editSession);
+        RoadShape.Ground groundLookup = flat ? null
+            : (x, z, guideY) -> SurfaceFinder.find(ground, x, guideY, z, ROAD_GROUND_SEARCH);
+        BaseBlock air = BlockTypes.AIR.getDefaultState().toBaseBlock();
+
+        int blocksChanged = 0;
+        for (RoadShape.Column column : RoadShape.compute(vectors, width, straight, groundLookup)) {
+            Pattern surface = column.edge() && edgePattern != null ? edgePattern : pattern;
+            BlockVector3 top = BlockVector3.at(column.x(), column.y(), column.z());
+            if (editSession.setBlock(top, surface)) {
+                blocksChanged++;
+            }
+            for (int up = 1; up <= clearance; up++) {
+                if (editSession.setBlock(top.add(0, up, 0), air)) {
+                    blocksChanged++;
+                }
+            }
+            // Support the road where it runs above the ground.
+            for (int down = 1; down <= ROAD_MAX_FILL; down++) {
+                BlockVector3 below = top.subtract(0, down, 0);
+                if (ground.test(below)) {
+                    break;
+                }
+                if (editSession.setBlock(below, surface)) {
+                    blocksChanged++;
+                }
+            }
+        }
+
+        actor.printInfo(TranslatableComponent.of("worldedit.road.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    @Command(
+        name = "/scatter",
+        desc = "Scatters blocks at random on top of the ground in the selection"
+    )
+    @CommandPermissions("worldedit.region.scatter")
+    @Logging(REGION)
+    public int scatter(Actor actor, EditSession editSession,
+                       @Selection Region region,
+                       @Arg(desc = "The pattern of blocks to place")
+                           Pattern pattern,
+                       @Arg(desc = "The percentage of ground blocks to place a block on", def = "5")
+                           double density,
+                       @Arg(desc = "The least distance between two placed blocks", def = "0")
+                           double spacing) throws WorldEditException {
+        List<BlockVector3> positions = pickScatterPositions(editSession, region, density, spacing);
+
+        int blocksChanged = 0;
+        for (BlockVector3 position : positions) {
+            if (editSession.setBlock(position, pattern)) {
+                blocksChanged++;
+            }
+        }
+
+        actor.printInfo(TranslatableComponent.of("worldedit.scatter.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    @Command(
+        name = "/scatterclipboard",
+        aliases = { "/scatterclip" },
+        desc = "Pastes the clipboard at random places on top of the ground in the selection",
+        descFooter = "Each copy is placed as //paste would place it if you stood on that spot."
+    )
+    @CommandPermissions("worldedit.region.scatter")
+    @Logging(REGION)
+    public int scatterClipboard(Actor actor, LocalSession session, EditSession editSession,
+                                @Selection Region region,
+                                @Arg(desc = "The percentage of ground blocks to paste on", def = "1")
+                                    double density,
+                                @Arg(desc = "The least distance between two copies", def = "5")
+                                    double spacing,
+                                @Switch(name = 'a', desc = "Skip air blocks")
+                                    boolean ignoreAirBlocks,
+                                @Switch(name = 'r', desc = "Turn each copy by a random quarter turn")
+                                    boolean randomRotation) throws WorldEditException {
+        ClipboardHolder holder = session.getClipboard();
+        List<BlockVector3> positions = pickScatterPositions(editSession, region, density, spacing);
+
+        Random random = new Random();
+        for (BlockVector3 position : positions) {
+            ClipboardHolder copy = new ClipboardHolder(holder.getClipboard());
+            Transform transform = holder.getTransform();
+            if (randomRotation) {
+                transform = transform.combine(new AffineTransform().rotateY(90 * random.nextInt(4)));
+            }
+            copy.setTransform(transform);
+            Operations.completeLegacy(copy.createPaste(editSession)
+                .to(position)
+                .ignoreAirBlocks(ignoreAirBlocks)
+                .build());
+        }
+
+        actor.printInfo(TranslatableComponent.of("worldedit.scatterclipboard.pasted", TextComponent.of(positions.size())));
+        return positions.size();
+    }
+
+    @Command(
+        name = "/lathe",
+        desc = "Sweeps the blocks in the selection into solid rings around a vertical axis through your position",
+        descFooter = "Select half a cross-section of a tower, dome or vase and stand at its centre. Unlike //revolve, it leaves no gaps.\n"
+            + "Angles are in degrees, starting at east (+X) and turning towards south (+Z)."
+    )
+    @CommandPermissions("worldedit.region.lathe")
+    @Logging(ORIENTATION_REGION)
+    public int lathe(Actor actor, LocalSession session, EditSession editSession,
+                       @Selection Region region,
+                       @Arg(desc = "The angle at which to start", def = "0")
+                           double startAngle,
+                       @Arg(desc = "The angle at which to stop", def = "360")
+                           double endAngle) throws WorldEditException {
+        checkCommandArgument(endAngle > startAngle, "The end angle must be greater than the start angle");
+        BlockVector3 axis = session.getPlacementPosition(actor);
+
+        Map<BlockVector3, BaseBlock> profile = new LinkedHashMap<>();
+        int reach = 0;
+        for (BlockVector3 position : region) {
+            BaseBlock block = editSession.getFullBlock(position);
+            if (!block.getBlockType().getMaterial().isAir()) {
+                profile.put(position, block);
+                reach = Math.max(reach, (int) Math.ceil(Math.hypot(position.x() - axis.x(), position.z() - axis.z())));
+            }
+        }
+        WorldEdit.getInstance().checkMaxRadius(reach);
+
+        int blocksChanged = 0;
+        Map<BlockVector3, BaseBlock> revolved = Revolution.revolve(profile, axis.x(), axis.z(), startAngle, endAngle);
+        for (Map.Entry<BlockVector3, BaseBlock> entry : revolved.entrySet()) {
+            if (editSession.setBlock(entry.getKey(), entry.getValue())) {
+                blocksChanged++;
+            }
+        }
+
+        actor.printInfo(TranslatableComponent.of("worldedit.lathe.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    /**
+     * Pick random spots just above the ground in a region.
+     */
+    private static List<BlockVector3> pickScatterPositions(EditSession editSession, Region region,
+                                                           double density, double spacing) {
+        checkCommandArgument(density > 0 && density <= 100, "Density must be above 0 and at most 100");
+        checkCommandArgument(spacing >= 0, "Spacing must be >= 0");
+
+        Mask ground = new ExistingBlockMask(editSession);
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 max = region.getMaximumPoint();
+        List<BlockVector3> candidates = new ArrayList<>();
+        for (int x = min.x(); x <= max.x(); x++) {
+            for (int z = min.z(); z <= max.z(); z++) {
+                for (int y = max.y(); y >= min.y(); y--) {
+                    BlockVector3 position = BlockVector3.at(x, y, z);
+                    if (region.contains(position) && ground.test(position)) {
+                        // Only the top block of a column counts, and only if there is room above it.
+                        if (!ground.test(position.add(0, 1, 0))) {
+                            candidates.add(position.add(0, 1, 0));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        return SurfaceScatter.pick(candidates, density / 100, spacing, new Random());
     }
 
     private static List<BlockVector3> getPathPoints(Region region) {
