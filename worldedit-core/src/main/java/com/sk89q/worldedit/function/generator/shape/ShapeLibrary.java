@@ -60,7 +60,8 @@ public final class ShapeLibrary {
      */
     public ShapeLibrary(Path presetFile) {
         this.presetFile = presetFile;
-        List<NamedShape> shapes = BuiltinShapes.create();
+        List<NamedShape> shapes = new ArrayList<>(BuiltinShapes.create());
+        shapes.addAll(FormulaShapes.create());
         for (NamedShape shape : shapes) {
             builtins.put(shape.getName(), shape);
         }
