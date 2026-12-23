@@ -178,7 +178,7 @@ public class RegionCommands {
 
     @Command(
         name = "/catenary",
-        aliases = { "/cat", "/rope" },
+        aliases = { "/rope" },
         desc = "Draws a hanging catenary curve (rope/chain) between selection points",
         descFooter = "Can only be used with a cuboid selection or a convex polyhedral selection"
     )
