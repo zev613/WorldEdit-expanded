@@ -229,6 +229,15 @@ More examples: `//shape knot stone 20 loops=3 winds=5`, `//shape tower quartz_bl
 
 Presets are shared by everyone on the server and saved in `shape-presets.txt` in WorldEdit's config folder.
 
+## /speed
+
+`/speed <factor>` sets how fast you walk and fly as a multiple of normal speed, like the old Single Player Commands
+mod: `/speed 3` is three times as fast, `/speed 0.5` half speed, and `/speed reset` (or `/speed 1`, or just `/speed`)
+goes back to normal. `-w` changes only walking and `-f` only flying. The speed is saved with your player, so it stays
+after you log out until you change it. The factor can be 0.1 to 20 on NeoForge and Fabric; Bukkit/Paper allows at most
+5x walking and 10x flying. On a multiplayer server, very high speeds may be pulled back by the server's "moved too
+quickly" check. Permission: `worldedit.navigation.speed`.
+
 ## Long-distance /jumpto
 
 `/jumpto` (and right-clicking with the navigation compass) now reaches anything you can see, up to 2048 blocks away
