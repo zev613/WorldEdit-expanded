@@ -25,6 +25,7 @@ import com.google.common.collect.Lists;
 import com.sk89q.util.StringUtil;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
+import com.sk89q.worldedit.MaxChangedBlocksException;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.command.util.CommandPermissions;
@@ -57,6 +58,8 @@ import com.sk89q.worldedit.internal.annotation.Selection;
 import com.sk89q.worldedit.internal.expression.ExpressionException;
 import com.sk89q.worldedit.internal.util.TransformUtil;
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.math.PathShapes;
+import com.sk89q.worldedit.math.SurfaceScatter;
 import com.sk89q.worldedit.math.Vector3;
 import com.sk89q.worldedit.math.convolution.GaussianKernel;
 import com.sk89q.worldedit.math.convolution.HeightMap;
@@ -87,7 +90,10 @@ import org.enginehub.piston.annotation.param.ArgFlag;
 import org.enginehub.piston.annotation.param.Switch;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 
 import static com.sk89q.worldedit.command.util.Logging.LogMode.ALL;
 import static com.sk89q.worldedit.command.util.Logging.LogMode.ORIENTATION_REGION;
@@ -172,7 +178,7 @@ public class RegionCommands {
 
     @Command(
         name = "/catenary",
-        aliases = { "/cat" },
+        aliases = { "/rope" },
         desc = "Draws a hanging catenary curve (rope/chain) between selection points",
         descFooter = "Can only be used with a cuboid selection or a convex polyhedral selection"
     )
@@ -239,6 +245,142 @@ public class RegionCommands {
 
         actor.printInfo(TranslatableComponent.of("worldedit.curve.changed", TextComponent.of(blocksChanged)));
         return blocksChanged;
+    }
+
+    @Command(
+        name = "/spike",
+        desc = "Draws a tapering spike between cuboid selection corners or through convex polyhedral selection vertices",
+        descFooter = "Can only be used with a cuboid selection or a convex polyhedral selection"
+    )
+    @CommandPermissions("worldedit.region.spike")
+    @Logging(REGION)
+    public int spike(Actor actor, EditSession editSession,
+                     @Selection Region region,
+                     @Arg(desc = "The pattern of blocks to place")
+                         Pattern pattern,
+                     @Arg(desc = "The radius at the first point")
+                         double startRadius,
+                     @Arg(desc = "The radius at the last point, or in the middle if a third radius is given")
+                         double endRadius,
+                     @Arg(desc = "The radius at the last point, making the second radius the middle one", def = "")
+                         Double lastRadius,
+                     @Switch(name = 'p', desc = "Join the points with straight lines instead of a curve")
+                         boolean straight) throws WorldEditException {
+        List<BlockVector3> vectors = getPathPoints(region);
+        if (vectors == null) {
+            actor.printError(TranslatableComponent.of("worldedit.spike.invalid-type"));
+            return 0;
+        }
+        double[] radii = lastRadius == null
+            ? new double[] { startRadius, endRadius }
+            : new double[] { startRadius, endRadius, lastRadius };
+        for (double radius : radii) {
+            checkCommandArgument(radius >= 0, "Radii must be >= 0");
+            WorldEdit.getInstance().checkMaxRadius(radius);
+        }
+        checkCommandArgument(vectors.size() >= 2, "At least two points must be selected");
+
+        int blocksChanged = setPositions(editSession, pattern, PathShapes.spike(vectors, radii, straight));
+
+        actor.printInfo(TranslatableComponent.of("worldedit.spike.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    @Command(
+        name = "/dashes",
+        desc = "Draws a dashed line between cuboid selection corners or convex polyhedral selection vertices",
+        descFooter = "Can only be used with a cuboid selection or a convex polyhedral selection"
+    )
+    @CommandPermissions("worldedit.region.dashes")
+    @Logging(REGION)
+    public int dashes(Actor actor, EditSession editSession,
+                      @Selection Region region,
+                      @Arg(desc = "The pattern of blocks to place")
+                          Pattern pattern,
+                      @Arg(desc = "The length of each dash")
+                          int dashLength,
+                      @Arg(desc = "The length of the gap between dashes")
+                          int gapLength,
+                      @Switch(name = 'd', desc = "Put a dot in the middle of each gap (gaps of 3 or more)")
+                          boolean dots) throws WorldEditException {
+        List<BlockVector3> vectors = getPathPoints(region);
+        if (vectors == null) {
+            actor.printError(TranslatableComponent.of("worldedit.dashes.invalid-type"));
+            return 0;
+        }
+        checkCommandArgument(dashLength >= 1, "Dash length must be >= 1");
+        checkCommandArgument(gapLength >= 1, "Gap length must be >= 1");
+        checkCommandArgument(vectors.size() >= 2, "At least two points must be selected");
+
+        int blocksChanged = setPositions(editSession, pattern, PathShapes.dashes(vectors, dashLength, gapLength, dots));
+
+        actor.printInfo(TranslatableComponent.of("worldedit.dashes.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    @Command(
+        name = "/scatterblocks",
+        aliases = { "/sprinkle" },
+        desc = "Scatters single blocks at random on top of the ground in the selection",
+        descFooter = "To scatter copies of the clipboard instead, use //scatter."
+    )
+    @CommandPermissions("worldedit.region.scatterblocks")
+    @Logging(REGION)
+    public int scatterBlocks(Actor actor, EditSession editSession,
+                             @Selection Region region,
+                             @Arg(desc = "The pattern of blocks to place")
+                                 Pattern pattern,
+                             @Arg(desc = "The percentage of ground blocks to place a block on", def = "5")
+                                 double density,
+                             @Arg(desc = "The least distance between two placed blocks", def = "0")
+                                 double spacing) throws WorldEditException {
+        checkCommandArgument(density > 0 && density <= 100, "Density must be above 0 and at most 100");
+        checkCommandArgument(spacing >= 0, "Spacing must be >= 0");
+
+        Mask ground = new ExistingBlockMask(editSession);
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 max = region.getMaximumPoint();
+        List<BlockVector3> candidates = new ArrayList<>();
+        for (int x = min.x(); x <= max.x(); x++) {
+            for (int z = min.z(); z <= max.z(); z++) {
+                for (int y = max.y(); y >= min.y(); y--) {
+                    BlockVector3 position = BlockVector3.at(x, y, z);
+                    if (region.contains(position) && ground.test(position)) {
+                        // Only the top block of a column counts, and only if there is room above it.
+                        if (!ground.test(position.add(0, 1, 0))) {
+                            candidates.add(position.add(0, 1, 0));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        int blocksChanged = setPositions(editSession, pattern,
+            new LinkedHashSet<>(SurfaceScatter.pick(candidates, density / 100, spacing, new Random())));
+
+        actor.printInfo(TranslatableComponent.of("worldedit.scatterblocks.changed", TextComponent.of(blocksChanged)));
+        return blocksChanged;
+    }
+
+    private static List<BlockVector3> getPathPoints(Region region) {
+        if (region instanceof CuboidRegion cuboidRegion) {
+            return ImmutableList.of(cuboidRegion.getPos1(), cuboidRegion.getPos2());
+        } else if (region instanceof ConvexPolyhedralRegion convexRegion) {
+            return ImmutableList.copyOf(convexRegion.getVertices());
+        }
+        return null;
+    }
+
+    private static int setPositions(EditSession editSession, Pattern pattern, Set<BlockVector3> positions)
+            throws MaxChangedBlocksException {
+        int affected = 0;
+        for (BlockVector3 position : positions) {
+            if (editSession.setBlock(position, pattern)) {
+                affected++;
+            }
+        }
+        return affected;
     }
 
     @Command(
