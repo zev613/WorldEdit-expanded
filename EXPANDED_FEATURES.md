@@ -57,6 +57,12 @@ can aim; from the console you get a message.
 `//skyscraper` are suggested too, e.g. `//skyscraper art_deco 20 cr` offers `crown=flat`, `crown=spire`,
 `crown=stepped` and `crown=pyramid`, and the style roles (`window=`, `trim=`, ...). Shape names (`//shape`) and warp
 names (`//warp`) already tab-complete.
+## Illustrated guide
+
+`//guidebook` (alias `//weguide`) puts a link in chat to an illustrated guide to every command this fork adds;
+click it and Minecraft asks before opening it in your browser. From the console it prints the address. The link is
+the `guidebook-url` setting in `worldedit.properties` (`guidebook-url` in `config.yml` on Bukkit), so you can point
+it somewhere else if the guide moves. The guide page is private to its owner unless it is shared from its Share menu.
 
 ## Edit preview
 
@@ -210,6 +216,13 @@ selection commands work inside the heart, star or torus: `//selshape heart 12 -f
 | Nature | `mountain`, `volcano`, `galaxy` |
 | Fractals | `mandelbulb`, `menger` (sponge), `sierpinski` |
 | Lattices | `gyroid`, `schwarzp`, `schwarzd` |
+| Formulas | `twisted_torus`, `tree` (trunk), `sine_wave`, `flower`, `stairs` (sawtooth), `grid`, `spiral_staircase`, `spiral_ramp`, `golden_spiral`, `golden_ratio` (fibonacci), `hollow_spiral`, `vine`, `square_helix`, `tornado` (funnel), `tesseract`, `fancy_cube`, `hanging_roof`, `bridge`, `vase`, `pumpkin` |
+
+The **Formulas** group is a set of popular hand-written `//generate` formulas turned into names. They have no settings
+(apart from `golden_ratio`), so shape them with the size and the usual flags, e.g. `//shape vase quartz_block 8,14,8`
+or `//shape tree oak_log 10,25,10 -b`. `tornado` has thin features and looks rough below a size of about 20.
+`golden_ratio` draws the flat Fibonacci spiral of quarter circles; give it golden proportions with a height of 1,
+e.g. `//shape golden_ratio gold_block 45,1,28 -b`, and use `height=3` or `thickness=2` for a taller or bolder line.
 
 Common `//generate` formulas and their shortcuts:
 
@@ -236,6 +249,15 @@ More examples: `//shape knot stone 20 loops=3 winds=5`, `//shape tower quartz_bl
 | `//shapedef list` | List presets (they also show up in `//shapes`). |
 
 Presets are shared by everyone on the server and saved in `shape-presets.txt` in WorldEdit's config folder.
+
+## /speed
+
+`/speed <factor>` sets how fast you walk and fly as a multiple of normal speed, like the old Single Player Commands
+mod: `/speed 3` is three times as fast, `/speed 0.5` half speed, and `/speed reset` (or `/speed 1`, or just `/speed`)
+goes back to normal. `-w` changes only walking and `-f` only flying. The speed is saved with your player, so it stays
+after you log out until you change it. The factor can be 0.1 to 20 on NeoForge and Fabric; Bukkit/Paper allows at most
+5x walking and 10x flying. On a multiplayer server, very high speeds may be pulled back by the server's "moved too
+quickly" check. Permission: `worldedit.navigation.speed`.
 
 ## Long-distance /jumpto
 
@@ -666,7 +688,7 @@ working on a small block interface (`AgeWorld`).
 |---|---|
 | `//helix <pattern> <radius>[,<radiusZ>] <height> [turns] [thickness] [-h]` | Spiral around your position. `//hhelix` is the hollow version. |
 | `//torus <pattern> <major radius> <minor radius> [-h]` | Donut around your position. `//htorus` is the hollow version. |
-| `//catenary <pattern> [sag] [thickness] [-h]` | Hanging rope/chain between pos1 and pos2 (or between convex-selection vertices). `sag 0` picks a sag automatically. |
+| `//catenary <pattern> [sag] [thickness] [-h]` | Hanging rope/chain between pos1 and pos2 (or between convex-selection vertices). Alias `//rope`. `sag 0` picks a sag automatically. |
 | `//strata <p1,p2,...> [thickness] [dip°] [azimuth°] [waviness]` | Fills the selection with tilted rock layers. |
 | `//erode [iterations]` | Thermal erosion: blocks on 2+ high drops slide down to the lowest neighbouring column. |
 | `//weather [severity 0-1] [-m] [-c]` | Cracks stone/deepslate/blackstone bricks. `-m` adds moss, `-c` advances copper oxidation by one stage. |
@@ -676,12 +698,17 @@ working on a small block interface (`AgeWorld`).
 | `//measure [x,y,z]` | Size, distances, angles, volume and surface area of the selection, or from pos1 to a point. |
 | `//copy -k <name>`, `//paste -k <name>` | Copy into or paste from a named clipboard. |
 | `//clipboards [list\|save\|load] [name]` | Manage named clipboards (they last for the current session only). |
+| `//spike <pattern> <startRadius> <endRadius> [lastRadius] [-p]` | A round tube whose radius changes along its length, between pos1 and pos2 or through convex-selection vertices: stalactites, horns, tapering branches. With three radii the second is the middle one. Curved by default, `-p` for straight segments. |
+| `//dashes <pattern> <dashLength> <gapLength> [-d]` | A dashed line along the same points, e.g. road markings. `-d` puts a dot in the middle of each gap of 3 or more. |
+| `//scatterblocks <pattern> [density%=5] [spacing=0]` | Scatters single blocks on top of the ground in the selection (alias `//sprinkle`). `spacing` is the least distance between two of them. For copies of the clipboard use `//scatter`. |
 
 ## New patterns
 
 * `#gradient[axis][palette]` or `#gradient[axis,min,max][palette]`: dithered blend along `x`, `y` or `z`.
   Without bounds it uses your current selection. Example: `//set #gradient[y][stone,andesite,cobblestone]`
 * `#voronoi[scale][palette]`: cellular, crazy-paving-style pattern. Example: `//set #voronoi[4][stone,andesite,tuff]`
+* `#noise[scale][palette][seed]`: mixes the palette in soft, natural patches about `scale` blocks across, each block
+  type covering a similar share. The seed is optional. Example: `//replace stone #noise[8][stone,mossy_cobblestone,andesite]`
 
 ## New masks
 
@@ -689,6 +716,13 @@ working on a small block interface (`AgeWorld`).
 * `#adjacent[mask]`, `#adjacent[count,mask]`, `#adjacent[min,max,mask]`: blocks with the given number of touching
   neighbours matching `mask`. Example: `//replace #adjacent[water] sand`
 * `#exposed[up|down|north|south|east|west|horizontal]`: like `#exposed` but only checks the given side(s).
+* `#above[mask][distance]`, `#below[mask][distance]`: blocks up to `distance` above or below a block matching `mask`.
+  Example: `//replace #above[oak_log][5] oak_leaves`
+* `#prox[mask][distance]`: blocks up to `distance` above or below a match, including the match itself.
+* `#prox3d[mask][distance]`: blocks within a sphere of `distance` (at most 16) around a match.
+* `#y[min][max]`: blocks between two heights, inclusive.
+
+The inner mask of these cannot contain spaces.
 
 ## Permissions
 
@@ -700,5 +734,5 @@ On servers with a permissions plugin, the new nodes are:
 `worldedit.heightmap.import`, `worldedit.heightmap.export`, `worldedit.generation.path`, `worldedit.generation.river`,
 `worldedit.generation.scatter`, `worldedit.generation.ptree`, `worldedit.region.retheme`, `worldedit.symmetry`,
 `worldedit.region.lightfill`, `worldedit.find`, `worldedit.diff`, `worldedit.diff.restore`,
-`worldedit.generation.shape.named` (`//shape`, `//shapes`), `worldedit.selection.shape` (`//selshape`), `worldedit.generation.shape.preset` (saving/deleting presets), `worldedit.region.warp` (`//warp`, `//warps`), `worldedit.generation.build` (`//build`, `//builds`), `worldedit.generation.text` (`//text`), `worldedit.generation.image` (`//image`), `worldedit.clipboard.scale` (`//scale`), `worldedit.clipboard.radial` (`//radial`), `worldedit.clipboard.stackpath` (`//stackpath`), `worldedit.generation.lathe` (`//lathe`), `worldedit.generation.extrude` (`//extrude`), `worldedit.generation.sweep` (`//sweep`), `worldedit.generation.combine` (`//combine`), `worldedit.selection.connected` (`//selconnected`), `worldedit.selection.build` (`//selbuild`), `worldedit.selection.polywalk` (`//polywalk`), `worldedit.brush.shape` (`/brush shape`), `worldedit.generation.skyscraper` (`//skyscraper`, `//style list|info`), `worldedit.generation.skyscraper.style` (`//style save|delete`), `worldedit.generation.rock` (`//rock`), `worldedit.generation.crystals` (`//crystals`), `worldedit.generation.giantmushroom` (`//giantmushroom`), `worldedit.generation.roots` (`//roots`), `worldedit.generation.coral` (`//coral`), `worldedit.clipboard.grid` (`//grid`; `//paste -c` uses `worldedit.clipboard.paste`), `worldedit.pattern.saved` (`//pattern list|info`), `worldedit.pattern.saved.edit` (`//pattern save|delete`), `worldedit.mask.saved` (`//mask list|info`), `worldedit.mask.saved.edit` (`//mask save|delete`), `worldedit.history.list` (`//history`; undoing/redoing from it uses the normal undo/redo permissions), `worldedit.history.tp` (`[tp]` in `//history`). Using `#name` needs no permission, `worldedit.region.ruin` (`//ruin`), `worldedit.region.overgrow` (`//overgrow`). The layout patterns need no extra permission. `//measure` uses `worldedit.selection.size`.
+`worldedit.generation.shape.named` (`//shape`, `//shapes`), `worldedit.selection.shape` (`//selshape`), `worldedit.generation.shape.preset` (saving/deleting presets), `worldedit.region.warp` (`//warp`, `//warps`), `worldedit.generation.build` (`//build`, `//builds`), `worldedit.generation.text` (`//text`), `worldedit.generation.image` (`//image`), `worldedit.clipboard.scale` (`//scale`), `worldedit.clipboard.radial` (`//radial`), `worldedit.clipboard.stackpath` (`//stackpath`), `worldedit.generation.lathe` (`//lathe`), `worldedit.generation.extrude` (`//extrude`), `worldedit.generation.sweep` (`//sweep`), `worldedit.generation.combine` (`//combine`), `worldedit.selection.connected` (`//selconnected`), `worldedit.selection.build` (`//selbuild`), `worldedit.selection.polywalk` (`//polywalk`), `worldedit.brush.shape` (`/brush shape`), `worldedit.generation.skyscraper` (`//skyscraper`, `//style list|info`), `worldedit.generation.skyscraper.style` (`//style save|delete`), `worldedit.generation.rock` (`//rock`), `worldedit.generation.crystals` (`//crystals`), `worldedit.generation.giantmushroom` (`//giantmushroom`), `worldedit.generation.roots` (`//roots`), `worldedit.generation.coral` (`//coral`), `worldedit.clipboard.grid` (`//grid`; `//paste -c` uses `worldedit.clipboard.paste`), `worldedit.pattern.saved` (`//pattern list|info`), `worldedit.pattern.saved.edit` (`//pattern save|delete`), `worldedit.mask.saved` (`//mask list|info`), `worldedit.mask.saved.edit` (`//mask save|delete`), `worldedit.history.list` (`//history`; undoing/redoing from it uses the normal undo/redo permissions), `worldedit.history.tp` (`[tp]` in `//history`). Using `#name` needs no permission, `worldedit.region.ruin` (`//ruin`), `worldedit.region.overgrow` (`//overgrow`), `//guidebook` uses `worldedit.help`. `worldedit.region.spike` (`//spike`), `worldedit.region.dashes` (`//dashes`), `worldedit.region.scatterblocks` (`//scatterblocks`). The new masks and `#noise` need no extra permission. The layout patterns need no extra permission. `//measure` uses `worldedit.selection.size`.
 In single-player, and for operators, everything is allowed.
