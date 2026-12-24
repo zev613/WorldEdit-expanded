@@ -148,7 +148,7 @@ public class BuildPartCommands {
                      @Arg(desc = "The pattern of blocks to build with")
                          Pattern pattern,
                      @Arg(desc = "Settings: numbers in order, or name=value", def = "", variable = true)
-                         List<HintedArguments.PartSetting> settingWords,
+                         List<HintedArguments.SettingWord> settingWords,
                      @ArgFlag(name = 'w', desc = "The pattern for windows, panes and railings")
                          String detailInput,
                      @ArgFlag(name = 's', desc = "A stair block for the front edge of spiral staircase steps")
@@ -156,7 +156,7 @@ public class BuildPartCommands {
                        @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
                            boolean atCrosshair) throws WorldEditException {
         String partName = partArg.value();
-        List<String> settings = HintedArguments.strings(settingWords, HintedArguments.PartSetting::value);
+        List<String> settings = HintedArguments.strings(settingWords, HintedArguments.SettingWord::value);
         BuildingPart part = BuildingParts.find(partName).orElse(null);
         if (part == null) {
             actor.printError(TextComponent.of("Unknown part '" + partName + "'. Use //builds to see them all."));
@@ -348,7 +348,7 @@ public class BuildPartCommands {
         BlockText text;
         try {
             // flags typed after the text end up in the text, so pick them out here
-            ShapeFlags flags = ShapeFlags.parse(words, "fc", "sd");
+            ShapeFlags flags = ShapeFlags.parseInText(words, "fc", "sd");
             flat |= flags.has('f');
             atCrosshair |= flags.has('c');
             scale = (int) flags.value('s', scale);
@@ -390,7 +390,7 @@ public class BuildPartCommands {
     @Command(
         name = "/image",
         aliases = { "/pixelart" },
-        desc = "Builds pixel art from a PNG or JPG in the images folder, facing you",
+        desc = "Builds pixel art from a PNG, JPG, GIF or BMP in the images folder, facing you",
         descFooter = "Put images in the 'images' folder in WorldEdit's folder; //image list shows them. "
             + "Each pixel becomes the closest-coloured block; transparent pixels are skipped. "
             + "Palettes for -p: all, wool, concrete, terracotta, planks, stone, other (or several, e.g. wool,concrete)."
@@ -461,7 +461,7 @@ public class BuildPartCommands {
             return dot > 0 && IMAGE_EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
         });
         if (files == null || files.length == 0) {
-            actor.printInfo(TextComponent.of("No images yet. Put PNG or JPG files in " + dir.getAbsolutePath()));
+            actor.printInfo(TextComponent.of("No images yet. Put PNG, JPG, GIF or BMP files in " + dir.getAbsolutePath()));
             return;
         }
         Arrays.sort(files);
