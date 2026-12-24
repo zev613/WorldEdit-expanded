@@ -57,6 +57,12 @@ can aim; from the console you get a message.
 `//skyscraper` are suggested too, e.g. `//skyscraper art_deco 20 cr` offers `crown=flat`, `crown=spire`,
 `crown=stepped` and `crown=pyramid`, and the style roles (`window=`, `trim=`, ...). Shape names (`//shape`) and warp
 names (`//warp`) already tab-complete.
+## Illustrated guide
+
+`//guidebook` (alias `//weguide`) puts a link in chat to an illustrated guide to every command this fork adds;
+click it and Minecraft asks before opening it in your browser. From the console it prints the address. The link is
+the `guidebook-url` setting in `worldedit.properties` (`guidebook-url` in `config.yml` on Bukkit), so you can point
+it somewhere else if the guide moves. The guide page is private to its owner unless it is shared from its Share menu.
 
 ## Edit preview
 
@@ -210,6 +216,13 @@ selection commands work inside the heart, star or torus: `//selshape heart 12 -f
 | Nature | `mountain`, `volcano`, `galaxy` |
 | Fractals | `mandelbulb`, `menger` (sponge), `sierpinski` |
 | Lattices | `gyroid`, `schwarzp`, `schwarzd` |
+| Formulas | `twisted_torus`, `tree` (trunk), `sine_wave`, `flower`, `stairs` (sawtooth), `grid`, `spiral_staircase`, `spiral_ramp`, `golden_spiral`, `golden_ratio` (fibonacci), `hollow_spiral`, `vine`, `square_helix`, `tornado` (funnel), `tesseract`, `fancy_cube`, `hanging_roof`, `bridge`, `vase`, `pumpkin` |
+
+The **Formulas** group is a set of popular hand-written `//generate` formulas turned into names. They have no settings
+(apart from `golden_ratio`), so shape them with the size and the usual flags, e.g. `//shape vase quartz_block 8,14,8`
+or `//shape tree oak_log 10,25,10 -b`. `tornado` has thin features and looks rough below a size of about 20.
+`golden_ratio` draws the flat Fibonacci spiral of quarter circles; give it golden proportions with a height of 1,
+e.g. `//shape golden_ratio gold_block 45,1,28 -b`, and use `height=3` or `thickness=2` for a taller or bolder line.
 
 Common `//generate` formulas and their shortcuts:
 
@@ -236,6 +249,15 @@ More examples: `//shape knot stone 20 loops=3 winds=5`, `//shape tower quartz_bl
 | `//shapedef list` | List presets (they also show up in `//shapes`). |
 
 Presets are shared by everyone on the server and saved in `shape-presets.txt` in WorldEdit's config folder.
+
+## /speed
+
+`/speed <factor>` sets how fast you walk and fly as a multiple of normal speed, like the old Single Player Commands
+mod: `/speed 3` is three times as fast, `/speed 0.5` half speed, and `/speed reset` (or `/speed 1`, or just `/speed`)
+goes back to normal. `-w` changes only walking and `-f` only flying. The speed is saved with your player, so it stays
+after you log out until you change it. The factor can be 0.1 to 20 on NeoForge and Fabric; Bukkit/Paper allows at most
+5x walking and 10x flying. On a multiplayer server, very high speeds may be pulled back by the server's "moved too
+quickly" check. Permission: `worldedit.navigation.speed`.
 
 ## Long-distance /jumpto
 
@@ -666,7 +688,7 @@ working on a small block interface (`AgeWorld`).
 |---|---|
 | `//helix <pattern> <radius>[,<radiusZ>] <height> [turns] [thickness] [-h]` | Spiral climbing up from your position: radius at least 1, height 1-1024, turns 0.25-200, thickness 0 = one block. `//hhelix` is the hollow version. For several strands see `//shape helix`. Example: `//helix oak_planks 6 20 3`. |
 | `//torus <pattern> <ring radius> <tube radius> [-h]` | Donut lying flat around your position; the tube radius must be smaller than the ring radius. `//htorus` is the hollow version. To tilt or stretch it see `//shape torus`. Example: `//torus stone 10 3`. |
-| `//catenary <pattern> [sag] [thickness] [-h]` | Hanging rope/chain between pos1 and pos2 (or between convex-selection vertices). `sag 0` picks a sag automatically. Example: `//catenary chain 4`. |
+| `//catenary <pattern> [sag] [thickness] [-h]` | Hanging rope/chain between pos1 and pos2 (or between convex-selection vertices). Alias `//rope`. `sag 0` picks a sag automatically. Example: `//catenary chain 4`. |
 | `//strata <p1,p2,...> [thickness] [tilt°] [direction°] [waviness]` | Fills the whole selection (air included) with repeating rock layers. Tilt is how steeply they tilt (0 = flat, 90 = upright), direction is which way, in degrees clockwise from north, waviness 0 (straight) to 5. Example: `//strata stone,andesite,granite 3 20 90 1`. |
 | `//erode [passes]` | Wears down steep slopes: in each pass (1-50) the top block of a column 2+ blocks above a neighbour slides down to the lowest neighbouring column. Stops early when nothing more can slide. |
 | `//weather [severity 0-1] [-m] [-c]` | Cracks stone/deepslate/blackstone bricks and deepslate tiles. `-m` also makes cobblestone and stone bricks (and their stairs, slabs, walls) mossy, `-c` ages unwaxed copper by one stage. Other blocks are left alone; if nothing changed it says what it works on. |
@@ -676,12 +698,17 @@ working on a small block interface (`AgeWorld`).
 | `//measure [x,y,z]` | Size, distances, angles, volume and surface area of the selection (pos1 to pos2), or from pos1 to a point. Sizes count both end blocks in both modes (like `//size`); distances are between block centres. |
 | `//copy -k <name>`, `//paste -k <name>` | Copy into or paste from a named clipboard. |
 | `//clipboards [list\|save\|load\|delete] [name]` | Manage named clipboards (saved to disk, so they survive restarts). |
+| `//spike <pattern> <startRadius> <endRadius> [lastRadius] [-p]` | A round tube whose radius changes along its length, between pos1 and pos2 or through convex-selection vertices: stalactites, horns, tapering branches. With three radii the second is the middle one. Curved by default, `-p` for straight segments. |
+| `//dashes <pattern> <dashLength> <gapLength> [-d]` | A dashed line along the same points, e.g. road markings. `-d` puts a dot in the middle of each gap of 3 or more. |
+| `//scatterblocks <pattern> [density%=5] [spacing=0]` | Scatters single blocks on top of the ground in the selection (alias `//sprinkle`). `spacing` is the least distance between two of them. For copies of the clipboard use `//scatter`. |
 
 ## New patterns
 
 * `#gradient[axis][palette]` or `#gradient[axis,min,max][palette]`: dithered blend along `x`, `y` or `z`.
   Without bounds it uses your current selection. Example: `//set #gradient[y][stone,andesite,cobblestone]`
 * `#voronoi[scale][palette]`: cellular, crazy-paving-style pattern. Example: `//set #voronoi[4][stone,andesite,tuff]`
+* `#noise[scale][palette][seed]`: mixes the palette in soft, natural patches about `scale` blocks across, each block
+  type covering a similar share. The seed is optional. Example: `//replace stone #noise[8][stone,mossy_cobblestone,andesite]`
 
 ## New masks
 
@@ -689,6 +716,13 @@ working on a small block interface (`AgeWorld`).
 * `#adjacent[mask]`, `#adjacent[count,mask]`, `#adjacent[min,max,mask]`: blocks with the given number of touching
   neighbours matching `mask`. Example: `//replace #adjacent[water] sand`
 * `#exposed[up|down|north|south|east|west|horizontal]`: like `#exposed` but only checks the given side(s).
+* `#above[mask][distance]`, `#below[mask][distance]`: blocks up to `distance` above or below a block matching `mask`.
+  Example: `//replace #above[oak_log][5] oak_leaves`
+* `#prox[mask][distance]`: blocks up to `distance` above or below a match, including the match itself.
+* `#prox3d[mask][distance]`: blocks within a sphere of `distance` (at most 16) around a match.
+* `#y[min][max]`: blocks between two heights, inclusive.
+
+The inner mask of these cannot contain spaces.
 
 ## Permissions
 
@@ -714,7 +748,8 @@ On servers with a permissions plugin, the new nodes are:
   `worldedit.region.autostairs` (`//autostairs`), `worldedit.region.roof` (`//roof`), `worldedit.region.insetfaces`
   (`//insetfaces`), `worldedit.region.retheme` (`//retheme`), `worldedit.region.lightfill` (`//lightfill`),
   `worldedit.region.ruin` (`//ruin`), `worldedit.region.overgrow` (`//overgrow`), `worldedit.symmetry`
-  (`//symmetry`), `worldedit.find` (`//find`)
+  (`//symmetry`), `worldedit.find` (`//find`), `worldedit.region.spike` (`//spike`), `worldedit.region.dashes`
+  (`//dashes`), `worldedit.region.scatterblocks` (`//scatterblocks`)
 * **Clipboard:** `worldedit.clipboard.list` (`//clipboards`), `worldedit.clipboard.scale` (`//scale`),
   `worldedit.clipboard.radial` (`//radial`), `worldedit.clipboard.stackpath` (`//stackpath`),
   `worldedit.clipboard.grid` (`//grid`); `//paste -c` uses the normal `worldedit.clipboard.paste`
@@ -728,6 +763,7 @@ On servers with a permissions plugin, the new nodes are:
 * **Saved patterns and masks:** `worldedit.pattern.saved` (`//pattern list|info`), `worldedit.pattern.saved.edit`
   (`//pattern save|delete`), `worldedit.mask.saved` (`//mask list|info`), `worldedit.mask.saved.edit`
   (`//mask save|delete`)
-* **No permission needed:** using a saved `#name` pattern or mask, and the layout patterns
+* **No permission needed:** using a saved `#name` pattern or mask, the layout patterns, and the new masks and
+  `#noise` pattern; `//guidebook` uses the normal `worldedit.help`
 
 In single-player, and for operators, everything is allowed.
