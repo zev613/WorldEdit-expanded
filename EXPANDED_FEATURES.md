@@ -45,7 +45,7 @@ that isn't inside the ground), up to `jumpto-max-distance` (2048) blocks away, u
 
 | Flag | Commands |
 |---|---|
-| `-c` | `//sphere` `//hsphere` `//cyl` `//hcyl` `//cone` `//pyramid` `//hpyramid` `//helix` `//hhelix` `//torus` `//htorus` `/forestgen` `/pumpkins` `//feature` `//structure`, `//selshape`, `//build` `//text` `//image`, `//skyscraper`, `//rock` `//crystals` `//giantmushroom` `//roots` `//coral`, `//combine add\|cut\|keep` (the first shape decides where it is built), `//radial` `//grid`, `//river` `//ptree` |
+| `-c` | `//sphere` `//hsphere` `//cyl` `//hcyl` `//cone` `//pyramid` `//hpyramid` `//helix` `//hhelix` `//torus` `//htorus` `/forestgen` `/pumpkins` `//feature` `//structure`, `//selshape`, `//build` `//text` `//image`, `//skyscraper`, `//rock` `//crystals` `//giantmushroom` `//roots` `//coral`, `//mountain` `//hmountain` `//mesa` `//island` `//dunes`, `//3dmodel`, `//combine add\|cut\|keep` (the first shape decides where it is built), `//radial` `//grid`, `//river` `//ptree` |
 | `-t` | `//paste` (its `-c` is conform), `//lathe` (its `-c` is the nearest-edge axis) |
 | `-x` | `//shape` (its `-c` is ring copies and `-t` is tilt) |
 
@@ -592,6 +592,54 @@ largest connected piece is kept. Types can be given by name.
 //coral tube_coral_block,horn_coral_block 6 tubes seed=3
 ```
 
+## Landforms and caves: mountains, mesas, islands, dunes
+
+`//mountain <pattern> <width> [height]` builds a mountain where you stand, `width` blocks across. Leave the height out and
+it follows the width. The others work the same way. More settings can follow, in order or as `name=value`.
+
+| Command | Height if left out | More settings (defaults) | Notes |
+|---|---|---|---|
+| `//mountain` | half the width | `roughness 0.5` (0 smooth - 1 rugged), `seed` | One peak with ridges and gullies. |
+| `//hmountain` | half the width | same | The same mountain, hollow, with no floor. |
+| `//mesa` | a third of the width | `terraces 3` (1-12), `roughness 0.5`, `seed` | Flat top above stepped cliffs. |
+| `//island` (`//floatingisland`) | half the width | `hills 0.5` (0 flat - 1 hilly), `roughness 0.5`, `seed` | A floating island under your feet; most of the height is below you. |
+| `//dunes` | a sixteenth of the width | `spacing` (6 x height), `direction 90`, `seed` | Wavy dunes, steep on the side the wind blows to (`direction`, degrees clockwise from north). |
+
+* `-t <pattern>` covers the top of every column, e.g. `-t grass_block` or `-t snow_block`.
+* `-h` makes `//mountain`, `//mesa` and `//island` hollow.
+* `-g` (not `//island`) fills down to the ground where it is lower than you, up to 64 blocks, so nothing hangs over a slope.
+* `-c` builds where you aim. The width can be 5-512, the height up to 384, and one landform up to 8 million blocks.
+
+`//cave [radius] [tunnels] [caverns] [spikes] [seed]` carves connected caves through your **selection**: `radius 3` (1-16),
+`tunnels` (0 = to suit the selection), `caverns 0.3` (how many tunnels end in a wide cavern, 0-1), `spikes 0.1`
+(stalactites and stalagmites, 0-1). Bedrock, liquids and the rock touching liquids are left alone, so caves don't flood.
+The selection can hold up to about 8 million blocks (200x200x200).
+
+```
+//mountain stone,andesite 80
+//mountain stone 120 70 roughness=0.8 -t snow_block -g
+//hmountain stone 60 40
+//mesa #gradient[terracotta,orange_terracotta,red_sandstone] 60 25 terraces=4
+//island stone 50 30 hills=0.8 -t grass_block
+//dunes sand 100 8 spacing=40 direction=45
+//cave 4 tunnels=10 caverns=0.5 spikes=0.2
+```
+
+## 3D models from files
+
+`//3dmodel <file> <pattern> [size]` builds an OBJ or STL file from the `models` folder inside WorldEdit's folder
+(`//3dmodel list` shows them). `size` is the longest side in blocks (default 32, at most 256). It stands on your
+position, facing you.
+
+* `-m <palette>` uses the colours of an OBJ: its texture or material colours, matched to the closest-coloured blocks from
+  the same palettes as `//image` (`all`, `wool`, `concrete`, ...). Put the `.mtl` file and textures in the `models` folder
+  too. The pattern is then only used for parts without a colour. STL files have no colours.
+* `-s` makes it solid; otherwise it is a hollow shell. A model with holes in its surface can't be filled.
+* `-r <degrees>` turns it clockwise. `-z` tips it over if it comes out lying down (OBJ files normally have y up, STL z up).
+* `-c` builds where you aim.
+
+Example: `//3dmodel statue.obj stone 40`, `//3dmodel dragon.obj stone 60 -m concrete,wool`
+
 ## Pasting onto terrain and in grids
 
 **`//paste -c [-r radius] [-f] [-w]`** (conform paste) makes every vertical column of the clipboard follow the
@@ -706,6 +754,10 @@ working on a small block interface (`AgeWorld`).
 
 * `#gradient[axis][palette]` or `#gradient[axis,min,max][palette]`: dithered blend along `x`, `y` or `z`.
   Without bounds it uses your current selection. Example: `//set #gradient[y][stone,andesite,cobblestone]`
+* `#gradient[axis][from][to]` picks the blocks for you: it runs from the colour of one block to the colour of another
+  through the closest-coloured blocks between. The ends are plain full blocks (`white_wool`) or colours (`#ff8000`). Two
+  blocks of the same kind stay in that kind (wool to wool); add a fourth part to choose the kinds yourself. The axis can be
+  left out (`y`). Examples: `//set #gradient[y][white_wool][blue_wool]`, `//set #gradient[x][#ff8000][#400080][concrete,terracotta]`
 * `#voronoi[scale][palette]`: cellular, crazy-paving-style pattern. Example: `//set #voronoi[4][stone,andesite,tuff]`
 * `#noise[scale][palette][seed]`: mixes the palette in soft, natural patches about `scale` blocks across, each block
   type covering a similar share. The seed is optional. Example: `//replace stone #noise[8][stone,mossy_cobblestone,andesite]`
@@ -737,6 +789,9 @@ On servers with a permissions plugin, the new nodes are:
   `worldedit.generation.skyscraper.style` (`//style save|delete`)
 * **Modelling:** `worldedit.generation.lathe` (`//lathe`), `worldedit.generation.extrude` (`//extrude`),
   `worldedit.generation.sweep` (`//sweep`), `worldedit.region.warp` (`//warp`, `//warps`)
+* **Landforms and models:** `worldedit.generation.mountain` (`//mountain`, `//hmountain`), `worldedit.generation.mesa`
+  (`//mesa`), `worldedit.generation.island` (`//island`), `worldedit.generation.dunes` (`//dunes`), `worldedit.region.cave`
+  (`//cave`), `worldedit.generation.3dmodel` (`//3dmodel`)
 * **Nature:** `worldedit.generation.rock` (`//rock`), `worldedit.generation.crystals` (`//crystals`),
   `worldedit.generation.giantmushroom` (`//giantmushroom`), `worldedit.generation.roots` (`//roots`),
   `worldedit.generation.coral` (`//coral`), `worldedit.generation.ptree` (`//ptree`)

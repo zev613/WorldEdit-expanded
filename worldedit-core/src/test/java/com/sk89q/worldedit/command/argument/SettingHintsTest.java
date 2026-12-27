@@ -76,6 +76,16 @@ class SettingHintsTest {
     }
 
     @Test
+    void landformCommands() {
+        assertTrue(hints("//mountain stone 40 ", "").containsAll(List.of("height=", "roughness=", "seed=", "-h", "-t")));
+        assertFalse(hints("//hmountain stone 40 ", "").contains("-h"));
+        assertTrue(hints("//mesa stone 40 ", "").contains("terraces="));
+        assertTrue(hints("//island stone 40 ", "").contains("hills="));
+        assertTrue(hints("//dunes sand 40 ", "").containsAll(List.of("spacing=", "direction=")));
+        assertTrue(hints("//cave ", "").containsAll(List.of("radius=", "tunnels=", "caverns=", "spikes=")));
+    }
+
+    @Test
     void unknownCommandsAndNamesGiveNothing() {
         assertTrue(hints("//set ", "").isEmpty());
         assertTrue(hints("//shape nosuchshape stone 5 ", "").isEmpty());

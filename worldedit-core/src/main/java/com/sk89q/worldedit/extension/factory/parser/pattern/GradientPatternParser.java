@@ -27,20 +27,25 @@ import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.extension.input.ParserContext;
+import com.sk89q.worldedit.function.generator.image.ColourRamp;
 import com.sk89q.worldedit.function.pattern.GradientPattern;
 import com.sk89q.worldedit.function.pattern.Pattern;
 import com.sk89q.worldedit.internal.registry.InputParser;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
+import com.sk89q.worldedit.world.block.BlockTypes;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
 /**
- * Parser for {@code #gradient[axis][palette]} or {@code #gradient[palette]}.
+ * Parser for {@code #gradient[axis][palette]} or {@code #gradient[palette]}, which blend between the listed blocks,
+ * and {@code #gradient[axis][from][to]} or {@code #gradient[from][to]}, which also pick blocks for the colours between.
  */
 public class GradientPatternParser extends InputParser<Pattern> {
 
@@ -55,7 +60,8 @@ public class GradientPatternParser extends InputParser<Pattern> {
         }
         String lower = input.toLowerCase(Locale.ROOT);
         if ("#gradient".startsWith(lower) || "#grad".startsWith(lower)) {
-            return Stream.of("#gradient[y][stone,cobblestone]", "#gradient[stone,cobblestone]");
+            return Stream.of("#gradient[y][stone,cobblestone]", "#gradient[stone,cobblestone]",
+                "#gradient[y][white_wool][blue_wool]", "#gradient[y][#ff8000][#400080][concrete,terracotta]");
         }
         return Stream.empty();
     }
@@ -67,28 +73,27 @@ public class GradientPatternParser extends InputParser<Pattern> {
             return null;
         }
 
-        // Match #gradient[axis(,min,max)][palette] or #gradient[palette]
+        // Match #gradient[axis(,min,max)][palette], #gradient[palette] or
+        // #gradient[axis(,min,max)][from][to][blocks], where the axis and blocks are optional
         List<String> groups = bracketGroups(input, input.indexOf('['));
-        if (groups == null || groups.isEmpty() || groups.size() > 2) {
+        if (groups == null || groups.isEmpty() || groups.size() > 4) {
             throw new InputParseException(TextComponent.of(
-                "Invalid gradient pattern, expected #gradient[axis,min,max][palette] or #gradient[palette]: " + input));
+                "Invalid gradient pattern, expected #gradient[axis,min,max][palette], #gradient[palette] or "
+                    + "#gradient[axis,min,max][from][to]: " + input));
         }
 
         char axis = 'y';
         double minCoord = 0;
         double maxCoord = 64;
         boolean hasExplicitBounds = false;
-        String paletteString;
+        boolean hasSettings = groups.size() > 1 && isSettings(groups.get(0));
+        List<String> colours = hasSettings ? groups.subList(1, groups.size()) : groups;
 
-        if (groups.size() == 2) {
-            paletteString = groups.get(1).trim();
-
+        if (hasSettings) {
             List<String> configParts = Splitter.on(',').trimResults().splitToList(groups.get(0));
             String firstPart = configParts.get(0);
             if (firstPart.equalsIgnoreCase("x") || firstPart.equalsIgnoreCase("y") || firstPart.equalsIgnoreCase("z")) {
                 axis = Character.toLowerCase(firstPart.charAt(0));
-            } else if (!firstPart.isEmpty()) {
-                throw new InputParseException(TextComponent.of("Invalid gradient axis (expected x, y or z): " + firstPart));
             }
             if (configParts.size() == 3) {
                 try {
@@ -102,8 +107,6 @@ public class GradientPatternParser extends InputParser<Pattern> {
                 throw new InputParseException(TextComponent.of(
                     "Gradient settings must be [axis] or [axis,min,max]: " + groups.get(0)));
             }
-        } else {
-            paletteString = groups.get(0).trim();
         }
 
         if (!hasExplicitBounds) {
@@ -132,11 +135,29 @@ public class GradientPatternParser extends InputParser<Pattern> {
             }
         }
 
+        List<String> tokens;
+        if (colours.size() == 1) {
+            tokens = StringUtil.splitOutsideBrackets(colours.get(0), CharMatcher.is(','));
+        } else {
+            try {
+                tokens = ColourRamp.blocks(colours.get(0), colours.get(1), colours.size() > 2 ? colours.get(2) : null,
+                    id -> BlockTypes.get(id) != null);
+            } catch (IllegalArgumentException e) {
+                throw new InputParseException(TextComponent.of(e.getMessage()), e);
+            }
+        }
+
         List<Pattern> patterns = new ArrayList<>();
-        for (String token : StringUtil.splitOutsideBrackets(paletteString, CharMatcher.is(','))) {
+        Map<String, Pattern> parsed = new HashMap<>();
+        for (String token : tokens) {
             token = token.trim();
             if (!token.isEmpty()) {
-                patterns.add(worldEdit.getPatternFactory().parseFromInput(token, context));
+                Pattern pattern = parsed.get(token);
+                if (pattern == null) {
+                    pattern = worldEdit.getPatternFactory().parseFromInput(token, context);
+                    parsed.put(token, pattern);
+                }
+                patterns.add(pattern);
             }
         }
 
@@ -145,6 +166,14 @@ public class GradientPatternParser extends InputParser<Pattern> {
         }
 
         return new GradientPattern(axis, minCoord, maxCoord, patterns);
+    }
+
+    /**
+     * Whether the first group is the axis and bounds, not a block or colour.
+     */
+    private static boolean isSettings(String group) {
+        String first = Splitter.on(',').trimResults().split(group).iterator().next().toLowerCase(Locale.ROOT);
+        return first.isEmpty() || first.equals("x") || first.equals("y") || first.equals("z");
     }
 
     /**

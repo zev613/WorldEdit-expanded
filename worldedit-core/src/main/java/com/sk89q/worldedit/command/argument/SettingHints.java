@@ -21,9 +21,11 @@ package com.sk89q.worldedit.command.argument;
 
 import com.sk89q.worldedit.command.util.ShapeLibraryHolder;
 import com.sk89q.worldedit.function.generator.age.AgeSettings;
+import com.sk89q.worldedit.function.generator.nature.CaveGenerator;
 import com.sk89q.worldedit.function.generator.nature.CoralGenerator;
 import com.sk89q.worldedit.function.generator.nature.CrystalGenerator;
 import com.sk89q.worldedit.function.generator.nature.GiantMushroomGenerator;
+import com.sk89q.worldedit.function.generator.nature.LandformGenerator;
 import com.sk89q.worldedit.function.generator.nature.RockGenerator;
 import com.sk89q.worldedit.function.generator.nature.RootGenerator;
 import com.sk89q.worldedit.function.generator.parts.BuildingParts;
@@ -182,6 +184,12 @@ public final class SettingHints {
             case "giantmushroom" -> Spec.of(GiantMushroomGenerator.PARAMETERS, "-c", "-u")
                 .withValues("type", firstNames(GiantMushroomGenerator.TYPES), true);
             case "roots" -> Spec.of(RootGenerator.PARAMETERS, "-c");
+            case "mountain" -> Spec.of(LandformGenerator.MOUNTAIN, "-t", "-h", "-g", "-c");
+            case "hmountain" -> Spec.of(LandformGenerator.MOUNTAIN, "-t", "-g", "-c");
+            case "mesa" -> Spec.of(LandformGenerator.MESA, "-t", "-h", "-g", "-c");
+            case "island", "floatingisland" -> Spec.of(LandformGenerator.ISLAND, "-t", "-h", "-c");
+            case "dunes", "dune" -> Spec.of(LandformGenerator.DUNES, "-t", "-g", "-c");
+            case "cave", "caves" -> Spec.of(CaveGenerator.PARAMETERS);
             case "coral", "reef" ->
                 Spec.of(CoralGenerator.PARAMETERS, "-c").withValues("type", firstNames(CoralGenerator.TYPES), true);
             case "ruin", "decay" -> Spec.of(AgeSettings.PARAMETERS, "-r", "-g");

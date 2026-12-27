@@ -28,6 +28,8 @@ import com.sk89q.worldedit.function.pattern.GradientPattern;
 import com.sk89q.worldedit.function.pattern.Pattern;
 import com.sk89q.worldedit.function.pattern.VoronoiPattern;
 import com.sk89q.worldedit.util.translation.TranslationManager;
+import com.sk89q.worldedit.world.block.BlockType;
+import com.sk89q.worldedit.world.block.BlockTypes;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -88,6 +90,24 @@ class GeneratedPatternParsersTest extends BaseWorldEditTest {
         GradientPatternParser parser = new GradientPatternParser(worldEdit);
         assertInstanceOf(GradientPattern.class, parser.parseFromInput("#grad[stone,dirt,grass_block]", context));
         assertEquals(List.of("stone", "dirt", "grass_block"), parsedTokens);
+    }
+
+    @Test
+    void gradientBetweenTwoBlocksPicksTheOnesBetween() throws InputParseException {
+        for (String id : List.of("white_wool", "light_gray_wool", "gray_wool", "black_wool")) {
+            if (BlockTypes.get(id) == null) {
+                BlockType.REGISTRY.register("minecraft:" + id, new BlockType("minecraft:" + id));
+            }
+        }
+        GradientPatternParser parser = new GradientPatternParser(worldEdit);
+        List<String> expected = List.of("white_wool", "light_gray_wool", "gray_wool", "black_wool");
+        for (String input : List.of("#gradient[white_wool][black_wool]", "#gradient[x][white_wool][black_wool]",
+            "#gradient[y,0,20][white_wool][black_wool][wool]", "#gradient[][white_wool][black_wool]")) {
+            parsedTokens.clear();
+            assertInstanceOf(GradientPattern.class, parser.parseFromInput(input, context));
+            assertEquals(expected, parsedTokens, input);
+        }
+        assertThrows(InputParseException.class, () -> parser.parseFromInput("#gradient[white_wool][nonsense]", context));
     }
 
     @Test

@@ -63,8 +63,12 @@ import com.sk89q.worldedit.command.HistoryBrowserCommands;
 import com.sk89q.worldedit.command.HistoryBrowserCommandsRegistration;
 import com.sk89q.worldedit.command.HistoryCommands;
 import com.sk89q.worldedit.command.HistoryCommandsRegistration;
+import com.sk89q.worldedit.command.LandformCommands;
+import com.sk89q.worldedit.command.LandformCommandsRegistration;
 import com.sk89q.worldedit.command.LandscapeCommands;
 import com.sk89q.worldedit.command.LandscapeCommandsRegistration;
+import com.sk89q.worldedit.command.MeshCommands;
+import com.sk89q.worldedit.command.MeshCommandsRegistration;
 import com.sk89q.worldedit.command.ModelCommands;
 import com.sk89q.worldedit.command.ModelCommandsRegistration;
 import com.sk89q.worldedit.command.NatureCommands;
@@ -570,6 +574,16 @@ public final class PlatformCommandManager {
             commandManager,
             NatureCommandsRegistration.builder(),
             new NatureCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            LandformCommandsRegistration.builder(),
+            new LandformCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
+            MeshCommandsRegistration.builder(),
+            new MeshCommands(worldEdit)
         );
         this.registration.register(
             commandManager,
