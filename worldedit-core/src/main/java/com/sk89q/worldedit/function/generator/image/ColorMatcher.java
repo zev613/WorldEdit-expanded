@@ -59,19 +59,26 @@ public final class ColorMatcher {
      */
     public BlockPalette.Entry nearest(int rgb) {
         int key = rgb & 0xFFFFFF;
-        return cache.computeIfAbsent(key, k -> {
-            double[] lab = toLab(k);
-            int best = 0;
-            double bestDistance = Double.MAX_VALUE;
-            for (int i = 0; i < labs.length; i++) {
-                double distance = deltaE2000(lab, labs[i]);
-                if (distance < bestDistance) {
-                    bestDistance = distance;
-                    best = i;
-                }
+        return cache.computeIfAbsent(key, k -> nearest(toLab(k)));
+    }
+
+    /**
+     * The block that looks closest to a L*a*b* colour.
+     *
+     * @param lab {L, a, b}
+     * @return the block
+     */
+    public BlockPalette.Entry nearest(double[] lab) {
+        int best = 0;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < labs.length; i++) {
+            double distance = deltaE2000(lab, labs[i]);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
             }
-            return entries.get(best);
-        });
+        }
+        return entries.get(best);
     }
 
     /**
