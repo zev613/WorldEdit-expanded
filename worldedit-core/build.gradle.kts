@@ -24,6 +24,8 @@ dependencies {
     "implementation"(libs.snakeyaml)
     "implementation"(libs.guava)
     "compileOnlyApi"(libs.jsr305)
+    "compileOnlyApi"(libs.jspecify)
+    "testCompileOnly"(libs.jspecify)
     "implementation"(libs.gson)
 
     "implementation"(libs.jchronic) {

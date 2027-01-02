@@ -172,6 +172,7 @@ public class FabricWorldEdit implements ModInitializer {
         WECUIPacketHandler.init();
 
         ServerTickEvents.END_SERVER_TICK.register(ThreadSafeCache.getInstance());
+        ServerTickEvents.END_SERVER_TICK.register(this::onServerTick);
         CommandRegistrationCallback.EVENT.register(this::registerCommands);
         ServerLifecycleEvents.SERVER_STARTING.register(this::onStartingServer);
         ServerLifecycleEvents.SERVER_STARTED.register(this::onStartServer);
@@ -303,8 +304,19 @@ public class FabricWorldEdit implements ModInitializer {
         WorldEdit.getInstance().getEventBus().post(new PlatformReadyEvent(platform));
     }
 
+    private void onServerTick(MinecraftServer minecraftServer) {
+        if (platform != null) {
+            // Apply large edits a slice at a time
+            WorldEdit.getInstance().getEditJobQueue().tick();
+            // Features that follow players over time, such as //polywalk
+            WorldEdit.getInstance().getTickListeners().tick();
+        }
+    }
+
     private void onStopServer(MinecraftServer minecraftServer) {
         WorldEdit worldEdit = WorldEdit.getInstance();
+        // Don't leave edits half-applied
+        worldEdit.getEditJobQueue().completeJobs(null);
         worldEdit.getSessionManager().unload();
         WorldEdit.getInstance().getEventBus().post(new PlatformUnreadyEvent(platform));
     }

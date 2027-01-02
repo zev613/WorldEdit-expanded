@@ -60,6 +60,7 @@ import com.sk89q.worldedit.regions.selector.RegionSelectorType;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.util.Countable;
 import com.sk89q.worldedit.util.Location;
+import com.sk89q.worldedit.util.buildtools.Measurement;
 import com.sk89q.worldedit.util.formatting.component.CommandListBox;
 import com.sk89q.worldedit.util.formatting.component.InvalidComponentException;
 import com.sk89q.worldedit.util.formatting.component.PaginationBox;
@@ -675,6 +676,55 @@ public class SelectionCommands {
         actor.printInfo(TranslatableComponent.of("worldedit.size.size", TextComponent.of(size.toString())));
         actor.printInfo(TranslatableComponent.of("worldedit.size.distance", TextComponent.of(region.getMaximumPoint().distance(region.getMinimumPoint()))));
         actor.printInfo(TranslatableComponent.of("worldedit.size.blocks", TextComponent.of(region.getVolume())));
+    }
+
+    @Command(
+        name = "/measure",
+        aliases = { "/dist", "/distance" },
+        desc = "Measure distance, size, angle and volume of the selection, or from pos1 to a point",
+        descFooter = "Sizes count both end blocks, like //size: from x=0 to x=10 is 11 blocks wide. Distances "
+            + "are between block centres, so the same two blocks are 10 apart. Example: //measure 100,64,-20"
+    )
+    @CommandPermissions("worldedit.selection.size")
+    public void measure(Actor actor, World world, LocalSession session,
+                        @Arg(desc = "A point to measure to from pos1 (leave out to measure the selection)", def = "")
+                            BlockVector3 targetPos) throws WorldEditException {
+        Region region = session.getSelection(world);
+        Measurement m;
+        String label;
+        if (targetPos != null) {
+            m = Measurement.between(session.getRegionSelector(world).getPrimaryPosition(), targetPos);
+            label = "From pos1";
+        } else if (region instanceof CuboidRegion cuboid) {
+            m = Measurement.between(cuboid.getPos1(), cuboid.getPos2());
+            label = "From pos1";
+        } else {
+            m = Measurement.between(region.getMinimumPoint(), region.getMaximumPoint());
+            label = "Corners: from";
+        }
+
+        actor.printInfo(TextComponent.of("--- WorldEdit Measurement ---"));
+        actor.printInfo(TextComponent.of(String.format(
+            "%s (%d, %d, %d) to (%d, %d, %d)",
+            label, m.from().x(), m.from().y(), m.from().z(), m.to().x(), m.to().y(), m.to().z()
+        )));
+        actor.printInfo(TextComponent.of(String.format(
+            "Size: %d x %d x %d blocks (difference: dx=%d, dy=%d, dz=%d)",
+            m.sizeX(), m.sizeY(), m.sizeZ(), m.dx(), m.dy(), m.dz()
+        )));
+        actor.printInfo(TextComponent.of(String.format(
+            "Distance: straight %.2f, flat %.2f, walking along the axes %d",
+            m.distance(), m.horizontalDistance(), m.walkingDistance()
+        )));
+        actor.printInfo(TextComponent.of(String.format(
+            "Angles: yaw %.1f°, pitch %.1f°",
+            m.yaw(), m.pitch()
+        )));
+        String volume = String.format("Box: %d blocks, %d block faces on the outside", m.volume(), m.surfaceArea());
+        if (targetPos == null && !(region instanceof CuboidRegion)) {
+            volume += String.format(" (the selection itself has %d blocks)", region.getVolume());
+        }
+        actor.printInfo(TextComponent.of(volume));
     }
 
     @Command(

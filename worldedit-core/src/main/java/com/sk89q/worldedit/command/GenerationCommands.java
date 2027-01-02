@@ -25,9 +25,11 @@ import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.command.util.CommandPermissions;
 import com.sk89q.worldedit.command.util.CommandPermissionsConditionGenerator;
+import com.sk89q.worldedit.command.util.CrosshairPlacement;
 import com.sk89q.worldedit.command.util.Logging;
 import com.sk89q.worldedit.entity.Player;
 import com.sk89q.worldedit.extension.platform.Actor;
+import com.sk89q.worldedit.function.generator.shape.ShapeParameter;
 import com.sk89q.worldedit.function.pattern.Pattern;
 import com.sk89q.worldedit.internal.annotation.Radii;
 import com.sk89q.worldedit.internal.annotation.Selection;
@@ -85,8 +87,10 @@ public class GenerationCommands {
                     @Radii(2)
                         List<Double> radii,
                     @Arg(desc = "The height of the cylinder", def = "1")
-                        int height) throws WorldEditException {
-        return cyl(actor, session, editSession, pattern, radii, height, true);
+                        int height,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        return cyl(actor, session, editSession, pattern, radii, height, true, atCrosshair);
     }
 
     @Command(
@@ -104,7 +108,9 @@ public class GenerationCommands {
                    @Arg(desc = "The height of the cylinder", def = "1")
                        int height,
                    @Switch(name = 'h', desc = "Make a hollow cylinder")
-                       boolean hollow) throws WorldEditException {
+                       boolean hollow,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
         double radiusX;
         double radiusZ;
         switch (radii.size()) {
@@ -126,7 +132,7 @@ public class GenerationCommands {
         worldEdit.checkMaxRadius(radiusZ);
         worldEdit.checkMaxRadius(height);
 
-        BlockVector3 pos = session.getPlacementPosition(actor);
+        BlockVector3 pos = CrosshairPlacement.placement(session, actor, atCrosshair);
         int affected = editSession.makeCylinder(pos, pattern, radiusX, radiusZ, height, !hollow);
         actor.printInfo(TranslatableComponent.of("worldedit.cyl.created", TextComponent.of(affected)));
         return affected;
@@ -149,8 +155,9 @@ public class GenerationCommands {
                    @Switch(name = 'h', desc = "Make a hollow cone")
                        boolean hollow,
                    @Arg(desc = "Thickness of the hollow cone", def = "1")
-                       double thickness
-    ) throws WorldEditException {
+                       double thickness,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
         double radiusX;
         double radiusZ;
         switch (radii.size()) {
@@ -169,7 +176,7 @@ public class GenerationCommands {
         worldEdit.checkMaxRadius(radiusZ);
         worldEdit.checkMaxRadius(height);
 
-        BlockVector3 pos = session.getPlacementPosition(actor);
+        BlockVector3 pos = CrosshairPlacement.placement(session, actor, atCrosshair);
         int affected = editSession.makeCone(pos, pattern, radiusX, radiusZ, height, !hollow, thickness);
         actor.printInfo(TranslatableComponent.of("worldedit.cone.created", TextComponent.of(affected)));
         return affected;
@@ -188,8 +195,10 @@ public class GenerationCommands {
                        @Radii(3)
                            List<Double> radii,
                        @Switch(name = 'r', desc = "Raise the bottom of the sphere to the placement position")
-                           boolean raised) throws WorldEditException {
-        return sphere(actor, session, editSession, pattern, radii, raised, true);
+                           boolean raised,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        return sphere(actor, session, editSession, pattern, radii, raised, true, atCrosshair);
     }
 
     @Command(
@@ -207,7 +216,9 @@ public class GenerationCommands {
                       @Switch(name = 'r', desc = "Raise the bottom of the sphere to the placement position")
                           boolean raised,
                       @Switch(name = 'h', desc = "Make a hollow sphere")
-                          boolean hollow) throws WorldEditException {
+                          boolean hollow,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
         double radiusX;
         double radiusY;
         double radiusZ;
@@ -231,7 +242,7 @@ public class GenerationCommands {
         worldEdit.checkMaxRadius(radiusY);
         worldEdit.checkMaxRadius(radiusZ);
 
-        BlockVector3 pos = session.getPlacementPosition(actor);
+        BlockVector3 pos = CrosshairPlacement.placement(session, actor, atCrosshair);
         if (raised) {
             pos = pos.add(0, (int) radiusY, 0);
         }
@@ -242,6 +253,144 @@ public class GenerationCommands {
         }
         actor.printInfo(TranslatableComponent.of("worldedit.sphere.created", TextComponent.of(affected)));
         return affected;
+    }
+
+    @Command(
+        name = "/helix",
+        aliases = { "/spiral" },
+        desc = "Builds a spiral going up from your position, like a spring or a spiral stair rail",
+        descFooter = "The radius is how far the spiral is from the middle (two numbers such as 5,8 make it oval), "
+            + "the height is how many blocks it climbs, turns is how many times it goes round (0.25 to 200) and "
+            + "thickness makes the strand fatter (0 = one block). //hhelix makes a hollow strand. "
+            + "Example: //helix oak_planks 6 20 3. For more options (several strands) see //shape helix."
+    )
+    @CommandPermissions("worldedit.generation.helix")
+    @Logging(PLACEMENT)
+    public int helix(Actor actor, LocalSession session, EditSession editSession,
+                     @Arg(desc = "The pattern of blocks to generate")
+                         Pattern pattern,
+                     @Arg(desc = "How far the spiral is from the middle; two numbers (N/S,E/W) make it oval")
+                     @Radii(2)
+                         List<Double> radii,
+                     @Arg(desc = "How many blocks the spiral climbs")
+                         int height,
+                     @Arg(desc = "How many times it goes round (0.25-200)", def = "1")
+                         double turns,
+                     @Arg(desc = "How fat the strand is (0 = one block)", def = "0")
+                         double thickness,
+                     @Switch(name = 'h', desc = "Make the strand a hollow tube")
+                         boolean shell,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        double radiusX;
+        double radiusZ;
+        switch (radii.size()) {
+            case 1 -> radiusX = radiusZ = radii.get(0);
+            case 2 -> {
+                radiusX = radii.get(0);
+                radiusZ = radii.get(1);
+            }
+            default -> {
+                actor.printError(TextComponent.of("Give one radius, or two (north/south,east/west) for an oval spiral"));
+                return 0;
+            }
+        }
+        checkCommandArgument(radiusX >= 1 && radiusZ >= 1, "The radius must be at least 1, e.g. //helix stone 5 20");
+        checkCommandArgument(height >= 1 && height <= 1024,
+            "The height must be between 1 and 1024 blocks (the spiral always climbs upwards)");
+        checkCommandArgument(turns >= 0.25 && turns <= 200, "Turns must be between 0.25 and 200");
+        checkCommandArgument(thickness >= 0 && thickness <= 32, "Thickness must be between 0 and 32");
+
+        worldEdit.checkMaxRadius(radiusX);
+        worldEdit.checkMaxRadius(radiusZ);
+        worldEdit.checkMaxRadius(height / 2.0);
+        worldEdit.checkMaxRadius(thickness);
+
+        BlockVector3 pos = CrosshairPlacement.placement(session, actor, atCrosshair);
+        int affected = editSession.makeHelix(pos, pattern, radiusX, radiusZ, height, turns, thickness, !shell);
+        actor.printInfo(TextComponent.of("Built a " + (shell ? "hollow " : "") + "helix " + height + " blocks high with "
+            + ShapeParameter.format(turns) + (turns == 1 ? " turn: " : " turns: ") + affected + " blocks changed."));
+        return affected;
+    }
+
+    @Command(
+        name = "/hhelix",
+        aliases = { "/hspiral" },
+        desc = "Builds a spiral with a hollow strand going up from your position",
+        descFooter = "Same as //helix, but the strand is a hollow tube. Example: //hhelix glass 6 20 3 2"
+    )
+    @CommandPermissions("worldedit.generation.helix")
+    @Logging(PLACEMENT)
+    public int hhelix(Actor actor, LocalSession session, EditSession editSession,
+                      @Arg(desc = "The pattern of blocks to generate")
+                          Pattern pattern,
+                      @Arg(desc = "How far the spiral is from the middle; two numbers (N/S,E/W) make it oval")
+                      @Radii(2)
+                          List<Double> radii,
+                      @Arg(desc = "How many blocks the spiral climbs")
+                          int height,
+                      @Arg(desc = "How many times it goes round (0.25-200)", def = "1")
+                          double turns,
+                      @Arg(desc = "How fat the strand is", def = "1")
+                          double thickness,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        return helix(actor, session, editSession, pattern, radii, height, turns, thickness, true, atCrosshair);
+    }
+
+    @Command(
+        name = "/torus",
+        aliases = { "/donut" },
+        desc = "Builds a donut lying flat around your position",
+        descFooter = "The ring radius is from the middle to the centre of the tube; the tube radius is how fat "
+            + "the tube is and must be smaller than the ring radius. //htorus makes a hollow donut. "
+            + "Example: //torus stone 10 3. To tilt or stretch it, see //shape torus."
+    )
+    @CommandPermissions("worldedit.generation.torus")
+    @Logging(PLACEMENT)
+    public int torus(Actor actor, LocalSession session, EditSession editSession,
+                     @Arg(desc = "The pattern of blocks to generate")
+                         Pattern pattern,
+                     @Arg(desc = "The ring radius: from the middle to the centre of the tube")
+                         double majorRadius,
+                     @Arg(desc = "The tube radius: how fat the tube is (smaller than the ring radius)")
+                         double minorRadius,
+                     @Switch(name = 'h', desc = "Make the donut hollow")
+                         boolean shell,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        checkCommandArgument(majorRadius > 0, "The ring radius must be more than 0");
+        checkCommandArgument(minorRadius > 0, "The tube radius must be more than 0");
+        checkCommandArgument(minorRadius < majorRadius, "The tube radius (" + ShapeParameter.format(minorRadius)
+            + ") must be smaller than the ring radius (" + ShapeParameter.format(majorRadius)
+            + "), or the donut has no hole. E.g. //torus stone 10 3");
+        worldEdit.checkMaxRadius(majorRadius + minorRadius);
+
+        BlockVector3 pos = CrosshairPlacement.placement(session, actor, atCrosshair);
+        int affected = editSession.makeTorus(pos, pattern, majorRadius, minorRadius, !shell);
+        actor.printInfo(TextComponent.of("Built a " + (shell ? "hollow " : "") + "torus: " + affected
+            + " blocks changed."));
+        return affected;
+    }
+
+    @Command(
+        name = "/htorus",
+        aliases = { "/hdonut" },
+        desc = "Builds a hollow donut lying flat around your position",
+        descFooter = "Same as //torus, but only the outside shell. Example: //htorus glass 10 3"
+    )
+    @CommandPermissions("worldedit.generation.torus")
+    @Logging(PLACEMENT)
+    public int htorus(Actor actor, LocalSession session, EditSession editSession,
+                      @Arg(desc = "The pattern of blocks to generate")
+                          Pattern pattern,
+                      @Arg(desc = "The ring radius: from the middle to the centre of the tube")
+                          double majorRadius,
+                      @Arg(desc = "The tube radius: how fat the tube is (smaller than the ring radius)")
+                          double minorRadius,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        return torus(actor, session, editSession, pattern, majorRadius, minorRadius, true, atCrosshair);
     }
 
     @Command(
@@ -256,11 +405,13 @@ public class GenerationCommands {
                          @Arg(desc = "The type of forest", def = "tree")
                              TreeType type,
                          @Arg(desc = "The density of the forest, between 0 and 100", def = "5")
-                             double density) throws WorldEditException {
+                             double density,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
         checkCommandArgument(0 <= density && density <= 100, "Density must be between 0 and 100");
         worldEdit.checkMaxRadius(size);
         density /= 100;
-        int affected = editSession.makeForest(session.getPlacementPosition(actor), size, density, type);
+        int affected = editSession.makeForest(CrosshairPlacement.placement(session, actor, atCrosshair), size, density, type);
         actor.printInfo(TranslatableComponent.of("worldedit.forestgen.created", TextComponent.of(affected)));
         return affected;
     }
@@ -273,9 +424,11 @@ public class GenerationCommands {
     @Logging(POSITION)
     public int pumpkins(Actor actor, LocalSession session, EditSession editSession,
                         @Arg(desc = "The size of the patch", def = "10")
-                            int size) throws WorldEditException {
+                            int size,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
         worldEdit.checkMaxRadius(size);
-        int affected = editSession.makePumpkinPatches(session.getPlacementPosition(actor), size);
+        int affected = editSession.makePumpkinPatches(CrosshairPlacement.placement(session, actor, atCrosshair), size);
         actor.printInfo(TranslatableComponent.of("worldedit.pumpkins.created", TextComponent.of(affected)));
         return affected;
     }
@@ -288,8 +441,10 @@ public class GenerationCommands {
     @Logging(POSITION)
     public int feature(Actor actor, LocalSession session, EditSession editSession,
                        @Arg(desc = "The feature")
-                       ConfiguredFeatureType feature) throws WorldEditException {
-        if (editSession.getWorld().generateFeature(feature, editSession, session.getPlacementPosition(actor))) {
+                       ConfiguredFeatureType feature,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        if (editSession.getWorld().generateFeature(feature, editSession, CrosshairPlacement.placement(session, actor, atCrosshair))) {
             actor.printInfo(TranslatableComponent.of("worldedit.feature.created"));
         } else {
             actor.printError(TranslatableComponent.of("worldedit.feature.failed"));
@@ -305,8 +460,10 @@ public class GenerationCommands {
     @Logging(POSITION)
     public int structure(Actor actor, LocalSession session, EditSession editSession,
                         @Arg(desc = "The structure")
-                        StructureType feature) throws WorldEditException {
-        if (editSession.getWorld().generateStructure(feature, editSession, session.getPlacementPosition(actor))) {
+                        StructureType feature,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        if (editSession.getWorld().generateStructure(feature, editSession, CrosshairPlacement.placement(session, actor, atCrosshair))) {
             actor.printInfo(TranslatableComponent.of("worldedit.structure.created"));
         } else {
             actor.printError(TranslatableComponent.of("worldedit.structure.failed"));
@@ -324,8 +481,10 @@ public class GenerationCommands {
                              @Arg(desc = "The pattern of blocks to set")
                                  Pattern pattern,
                              @Arg(desc = "The size of the pyramid")
-                                 int size) throws WorldEditException {
-        return pyramid(actor, session, editSession, pattern, size, true);
+                                 int size,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
+        return pyramid(actor, session, editSession, pattern, size, true, atCrosshair);
     }
 
     @Command(
@@ -340,9 +499,11 @@ public class GenerationCommands {
                        @Arg(desc = "The size of the pyramid")
                            int size,
                        @Switch(name = 'h', desc = "Make a hollow pyramid")
-                           boolean hollow) throws WorldEditException {
+                           boolean hollow,
+                       @Switch(name = 'c', desc = CrosshairPlacement.FLAG_DESCRIPTION)
+                           boolean atCrosshair) throws WorldEditException {
         worldEdit.checkMaxRadius(size);
-        BlockVector3 pos = session.getPlacementPosition(actor);
+        BlockVector3 pos = CrosshairPlacement.placement(session, actor, atCrosshair);
         int affected = editSession.makePyramid(pos, pattern, size, !hollow);
         if (actor instanceof Player) {
             ((Player) actor).findFreePosition();

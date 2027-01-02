@@ -39,6 +39,7 @@ import com.sk89q.worldedit.fabric.internal.FabricEntity;
 import com.sk89q.worldedit.fabric.internal.FabricServerLevelDelegateProxy;
 import com.sk89q.worldedit.fabric.internal.FabricWorldNativeAccess;
 import com.sk89q.worldedit.fabric.internal.NBTConverter;
+import com.sk89q.worldedit.fabric.mixin.AccessorChunkMap;
 import com.sk89q.worldedit.function.mask.AbstractExtentMask;
 import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.internal.Constants;
@@ -96,6 +97,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -122,6 +124,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -623,6 +626,29 @@ public class FabricWorld extends AbstractWorld {
                 .getBlockState(FabricAdapter.toBlockPos(position));
 
         return FabricAdapter.adapt(mcState);
+    }
+
+    @Override
+    public boolean isChunkGenerated(int chunkX, int chunkZ) {
+        ServerLevel world = (ServerLevel) getWorld();
+        if (world.getChunkSource().hasChunk(chunkX, chunkZ)) {
+            return true;
+        }
+        // reads the chunk's status from disk (cached by the game), without loading or generating it
+        return ((AccessorChunkMap) world.getChunkSource().chunkMap).callIsExistingChunkFull(new ChunkPos(chunkX, chunkZ));
+    }
+
+    @Override
+    public OptionalInt estimateSurfaceHeight(int x, int z) {
+        ServerLevel world = (ServerLevel) getWorld();
+        ServerChunkCache chunkSource = world.getChunkSource();
+        try {
+            return OptionalInt.of(chunkSource.getGenerator().getBaseHeight(
+                x, z, Heightmap.Types.WORLD_SURFACE_WG, world, chunkSource.randomState()));
+        } catch (RuntimeException ignored) {
+            // some modded generators cannot answer without generating; treat as unknown
+            return OptionalInt.empty();
+        }
     }
 
     @Override

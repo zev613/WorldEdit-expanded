@@ -20,6 +20,7 @@
 package com.sk89q.worldedit.extension.factory;
 
 import com.sk89q.worldedit.WorldEdit;
+import com.sk89q.worldedit.extension.factory.parser.mask.AdjacentMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.AirMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.BiomeMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.BlockCategoryMaskParser;
@@ -32,8 +33,12 @@ import com.sk89q.worldedit.extension.factory.parser.mask.LazyRegionMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.NegateMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.NoiseMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.OffsetMaskParser;
+import com.sk89q.worldedit.extension.factory.parser.mask.ProximityMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.RegionMaskParser;
+import com.sk89q.worldedit.extension.factory.parser.mask.SlopeMaskParser;
 import com.sk89q.worldedit.extension.factory.parser.mask.SolidMaskParser;
+import com.sk89q.worldedit.extension.factory.parser.saved.SavedInputParser;
+import com.sk89q.worldedit.extension.factory.parser.saved.SavedInputs;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.extension.input.NoMatchException;
 import com.sk89q.worldedit.extension.input.ParserContext;
@@ -72,6 +77,7 @@ public final class MaskFactory extends AbstractFactory<Mask> {
         register(new LazyRegionMaskParser(worldEdit));
         register(new RegionMaskParser(worldEdit));
         register(new OffsetMaskParser(worldEdit));
+        register(new ProximityMaskParser(worldEdit));
         register(new NoiseMaskParser(worldEdit));
         register(new BlockStateMaskParser(worldEdit));
         register(new NegateMaskParser(worldEdit));
@@ -79,6 +85,11 @@ public final class MaskFactory extends AbstractFactory<Mask> {
 
         register(new BlockCategoryMaskParser(worldEdit));
         register(new BiomeMaskParser(worldEdit));
+        register(new SlopeMaskParser(worldEdit));
+        register(new AdjacentMaskParser(worldEdit));
+
+        // #name for masks saved with //mask save (keep this after the built-in # masks)
+        register(new SavedInputParser<>(worldEdit, SavedInputs::masks, WorldEdit::getMaskFactory));
     }
 
     @Override

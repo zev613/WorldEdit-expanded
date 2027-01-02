@@ -23,6 +23,7 @@ import com.sk89q.worldedit.LocalConfiguration;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.command.tool.BlockTool;
+import com.sk89q.worldedit.command.tool.BrushTool;
 import com.sk89q.worldedit.command.tool.DoubleActionBlockTool;
 import com.sk89q.worldedit.command.tool.DoubleActionTraceTool;
 import com.sk89q.worldedit.command.tool.Tool;
@@ -50,6 +51,7 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -364,17 +366,19 @@ public class PlatformManager {
         }
         LocalSession session = worldEdit.getSessionManager().get(actor);
 
-        Request.reset();
-        Request.request().setSession(session);
-        Request.request().setWorld(player.getWorld());
+        Request.runWithRequest(() -> {
+            Request request = Request.request();
+            request.setSession(session);
+            request.setWorld(player.getWorld());
+            request.setDescription(describeTool(session.getTool(player.getItemInHand(HandSide.MAIN_HAND).getType())));
 
-        try {
             if (event.getType() == Interaction.HIT) {
                 // superpickaxe is special because its primary interaction is a left click, not a right click
                 // in addition, it is implicitly bound to all pickaxe items, not just a single tool item
                 if (session.hasSuperPickAxe() && player.isHoldingPickAxe()) {
                     final BlockTool superPickaxe = session.getSuperPickaxe();
                     if (superPickaxe != null && superPickaxe.canUse(player)) {
+                        request.setDescription("super pickaxe");
                         if (superPickaxe.actPrimary(queryCapability(Capability.WORLD_EDITING),
                                 getConfiguration(), player, session, location, event.getFace())) {
                             event.setCancelled(true);
@@ -400,9 +404,7 @@ public class PlatformManager {
                     }
                 }
             }
-        } finally {
-            Request.reset();
-        }
+        });
     }
 
     @Subscribe
@@ -411,11 +413,12 @@ public class PlatformManager {
         // making changes to the world
         Player player = createProxyActor(event.getPlayer());
         LocalSession session = worldEdit.getSessionManager().get(player);
-        Request.reset();
-        Request.request().setSession(session);
-        Request.request().setWorld(player.getWorld());
+        Request.runWithRequest(() -> {
+            Request request = Request.request();
+            request.setSession(session);
+            request.setWorld(player.getWorld());
+            request.setDescription(describeTool(session.getTool(player.getItemInHand(HandSide.MAIN_HAND).getType())));
 
-        try {
             switch (event.getInputType()) {
                 case PRIMARY: {
                     Tool tool = session.getTool(player.getItemInHand(HandSide.MAIN_HAND).getType());
@@ -446,10 +449,33 @@ public class PlatformManager {
                 default:
                     break;
             }
-        } finally {
-            Request.reset();
-        }
+        });
     }
 
+    /**
+     * Describe a tool for the undo history, e.g. "brush (sphere)".
+     *
+     * @param tool the tool, or null
+     * @return the description
+     */
+    static String describeTool(@Nullable Tool tool) {
+        if (tool == null) {
+            return "tool";
+        }
+        if (tool instanceof BrushTool brushTool && brushTool.getBrush() != null) {
+            return "brush (" + shortClassName(brushTool.getBrush().getClass(), "Brush") + ")";
+        }
+        return "tool (" + shortClassName(tool.getClass(), "Tool") + ")";
+    }
 
+    private static String shortClassName(Class<?> type, String suffix) {
+        String name = type.getSimpleName();
+        if (name.isEmpty()) {
+            name = type.getName().substring(type.getName().lastIndexOf('.') + 1);
+        }
+        if (name.endsWith(suffix) && name.length() > suffix.length()) {
+            name = name.substring(0, name.length() - suffix.length());
+        }
+        return name.toLowerCase(Locale.ROOT);
+    }
 }

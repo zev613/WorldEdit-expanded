@@ -44,6 +44,7 @@ import com.sk89q.worldedit.neoforge.internal.NBTConverter;
 import com.sk89q.worldedit.neoforge.internal.NeoForgeEntity;
 import com.sk89q.worldedit.neoforge.internal.NeoForgeServerLevelDelegateProxy;
 import com.sk89q.worldedit.neoforge.internal.NeoForgeWorldNativeAccess;
+import com.sk89q.worldedit.neoforge.mixin.AccessorChunkMap;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.util.Direction;
 import com.sk89q.worldedit.util.Location;
@@ -94,6 +95,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -118,6 +120,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -606,6 +609,29 @@ public class NeoForgeWorld extends AbstractWorld {
                 .getBlockState(NeoForgeAdapter.toBlockPos(position));
 
         return NeoForgeAdapter.adapt(mcState);
+    }
+
+    @Override
+    public boolean isChunkGenerated(int chunkX, int chunkZ) {
+        ServerLevel world = getWorld();
+        if (world.getChunkSource().hasChunk(chunkX, chunkZ)) {
+            return true;
+        }
+        // reads the chunk's status from disk (cached by the game), without loading or generating it
+        return ((AccessorChunkMap) world.getChunkSource().chunkMap).callIsExistingChunkFull(new ChunkPos(chunkX, chunkZ));
+    }
+
+    @Override
+    public OptionalInt estimateSurfaceHeight(int x, int z) {
+        ServerLevel world = getWorld();
+        ServerChunkCache chunkSource = world.getChunkSource();
+        try {
+            return OptionalInt.of(chunkSource.getGenerator().getBaseHeight(
+                x, z, Heightmap.Types.WORLD_SURFACE_WG, world, chunkSource.randomState()));
+        } catch (RuntimeException ignored) {
+            // some modded generators cannot answer without generating; treat as unknown
+            return OptionalInt.empty();
+        }
     }
 
     @Override

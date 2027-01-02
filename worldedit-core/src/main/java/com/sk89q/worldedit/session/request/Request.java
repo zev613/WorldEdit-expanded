@@ -23,6 +23,10 @@ import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.world.World;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import javax.annotation.Nullable;
 
 /**
@@ -35,6 +39,9 @@ public final class Request {
     private @Nullable World world;
     private @Nullable LocalSession session;
     private @Nullable EditSession editSession;
+    private @Nullable String description;
+    private final List<Future<Boolean>> tasks = new ArrayList<>();
+    private boolean errorPrinted;
     private boolean valid;
 
     private Request() {
@@ -95,12 +102,91 @@ public final class Request {
     }
 
     /**
+     * Get a short description of what is being done, e.g. the command line,
+     * kept with edits in the undo history.
+     *
+     * @return the description, or {@code null}
+     */
+    public @Nullable String getDescription() {
+        return description;
+    }
+
+    /**
+     * Set a short description of what is being done.
+     *
+     * @param description the description
+     */
+    public void setDescription(@Nullable String description) {
+        this.description = description;
+    }
+
+    /**
+     * Get the background work started by this request.
+     *
+     * @return the tasks; they give whether they worked
+     */
+    public List<Future<Boolean>> getTasks() {
+        return tasks;
+    }
+
+    /**
+     * Note background work started by this request, so others can wait for it.
+     *
+     * @param task the task
+     */
+    public void addTask(Future<Boolean> task) {
+        tasks.add(task);
+    }
+
+    /**
+     * Whether an error message was printed to the player during this request.
+     *
+     * @return true if so
+     */
+    public boolean isErrorPrinted() {
+        return errorPrinted;
+    }
+
+    /**
+     * Note that an error message was printed to the player.
+     */
+    public void markErrorPrinted() {
+        errorPrinted = true;
+    }
+
+    /**
      * Get the current request, which is specific to the current thread.
      *
      * @return the current request
      */
     public static Request request() {
         return threadLocal.get();
+    }
+
+    /**
+     * Run something with a new request, and go back to the current request afterwards.
+     *
+     * @param action what to run
+     */
+    public static void runWithRequest(Runnable action) {
+        Request previous = threadLocal.get();
+        Request request = new Request();
+        threadLocal.set(request);
+        try {
+            action.run();
+        } finally {
+            request.invalidate();
+            threadLocal.set(previous);
+        }
+    }
+
+    /**
+     * Do something with the current request.
+     *
+     * @param action what to do
+     */
+    public static void applyIfPresent(Consumer<Request> action) {
+        action.accept(threadLocal.get());
     }
 
     /**

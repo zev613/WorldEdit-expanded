@@ -54,6 +54,16 @@ public class OffsetsMask extends AbstractMask {
     }
 
     /**
+     * Create an offsets mask for any adjacent offset.
+     *
+     * @param mask the mask to use
+     * @return the new offsets mask
+     */
+    public static OffsetsMask adjacent(Mask mask) {
+        return builder(mask).minMatches(1).offsets(OFFSET_LIST).build();
+    }
+
+    /**
      * Create a new builder, using the given mask.
      * @param mask the mask to use
      * @return the builder

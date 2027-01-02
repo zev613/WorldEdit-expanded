@@ -76,6 +76,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.apache.logging.log4j.Logger;
 import org.enginehub.piston.Command;
 
@@ -261,8 +262,20 @@ public class NeoForgeWorldEdit {
     }
 
     @SubscribeEvent
+    public void serverTick(ServerTickEvent.Post event) {
+        if (platform != null) {
+            // Apply large edits a slice at a time
+            WorldEdit.getInstance().getEditJobQueue().tick();
+            // Features that follow players over time, such as //polywalk
+            WorldEdit.getInstance().getTickListeners().tick();
+        }
+    }
+
+    @SubscribeEvent
     public void serverStopping(ServerStoppingEvent event) {
         WorldEdit worldEdit = WorldEdit.getInstance();
+        // Don't leave edits half-applied
+        worldEdit.getEditJobQueue().completeJobs(null);
         worldEdit.getSessionManager().unload();
         WorldEdit.getInstance().getEventBus().post(new PlatformUnreadyEvent(platform));
     }
