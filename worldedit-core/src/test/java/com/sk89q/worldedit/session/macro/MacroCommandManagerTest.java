@@ -104,15 +104,15 @@ class MacroCommandManagerTest extends BaseWorldEditTest {
     void outcomesRecordingAndPlayback() {
         var executor = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         try {
-            command("/mtbuild", (actor, session) -> session.remember(edit()));
+            command("/mtbuild", (_, session) -> session.remember(edit()));
             command("/mtundo", (actor, session) -> session.undo(null, (Player) actor));
-            command("/mterror", (actor, session) -> actor.printError(TextComponent.of("no")));
-            command("/mtbroken", (actor, session) -> {
+            command("/mterror", (actor, _) -> actor.printError(TextComponent.of("no")));
+            command("/mtbroken", (_, _) -> {
                 throw new IllegalStateException("broken on purpose");
             });
-            command("/mtsave", (actor, session) -> AsyncCommandBuilder.wrap(() -> null, actor)
+            command("/mtsave", (actor, _) -> AsyncCommandBuilder.wrap(() -> null, actor)
                 .buildAndExecNoReturnValue(executor));
-            command("/mtload", (actor, session) -> AsyncCommandBuilder.wrap(() -> {
+            command("/mtload", (actor, _) -> AsyncCommandBuilder.wrap(() -> {
                 throw new CommandException(TextComponent.of("no such file"), ImmutableList.of());
             }, actor).buildAndExecNoReturnValue(executor));
 

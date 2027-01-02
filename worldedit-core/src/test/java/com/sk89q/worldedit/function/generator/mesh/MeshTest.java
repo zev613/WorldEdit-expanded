@@ -118,14 +118,16 @@ class MeshTest {
         image.setRGB(0, 1, 0x00FF00);
         image.setRGB(1, 1, 0x00FF00);
         ImageIO.write(image, "png", folder.resolve("skin.png").toFile());
-        Files.writeString(folder.resolve("m.mtl"), """
+        Files.writeString(folder.resolve("m.mtl"),
+            """
             newmtl red
             Kd 1 0 0
             newmtl skin
             Kd 1 1 1
             map_Kd C:\\Users\\me\\skin.png
             """);
-        Mesh mesh = obj("""
+        Mesh mesh = obj(
+            """
             mtllib m.mtl
             v 0 0 0
             v 4 0 0

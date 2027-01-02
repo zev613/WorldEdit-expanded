@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SurfaceEditingTest extends BaseWorldEditTest {
 
     @BeforeAll
-    static void registerBlocks() {
+    static void registerBlocks() throws ReflectiveOperationException {
         TestTerrain.registerBlocks();
     }
 

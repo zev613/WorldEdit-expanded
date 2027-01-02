@@ -116,17 +116,17 @@ class CityPlanTest {
         int[][] sizes = {{40, 40}, {60, 45}, {100, 100}, {137, 83}, {200, 150}, {64, 240}};
         for (int[] size : sizes) {
             for (int seed = 1; seed <= 12; seed++) {
-                check(plan(size[0], size[1], seed, (x, z) -> 64), size[0] + "x" + size[1] + " flat seed " + seed);
+                check(plan(size[0], size[1], seed, (_, _) -> 64), size[0] + "x" + size[1] + " flat seed " + seed);
                 check(plan(size[0], size[1], seed, CityPlanTest::hills, "height=40"),
                     size[0] + "x" + size[1] + " hills seed " + seed);
             }
         }
         for (String block : List.of("block=16", "block=24", "block=60", "block=120")) {
             for (String street : List.of("street=3", "street=8", "street=15", "sidewalk=5")) {
-                check(plan(190, 170, 3, (x, z) -> 64, block, street), block + " " + street);
+                check(plan(190, 170, 3, (_, _) -> 64, block, street), block + " " + street);
             }
         }
-        check(plan(100, 100, 3, (x, z) -> 250, "height=100"), "near the top of the world");
+        check(plan(100, 100, 3, (_, _) -> 250, "height=100"), "near the top of the world");
     }
 
     @Test
@@ -151,7 +151,7 @@ class CityPlanTest {
 
     @Test
     void tallestInTheMiddle() {
-        CityPlan plan = plan(260, 260, 9, (x, z) -> 64, "height=30");
+        CityPlan plan = plan(260, 260, 9, (_, _) -> 64, "height=30");
         double middle = 0;
         int middleCount = 0;
         double edge = 0;
@@ -189,11 +189,11 @@ class CityPlanTest {
 
     @Test
     void sameSeedSameCity() {
-        CityPlan first = plan(120, 120, 7, (x, z) -> 64);
-        CityPlan second = plan(120, 120, 7, (x, z) -> 64);
+        CityPlan first = plan(120, 120, 7, (_, _) -> 64);
+        CityPlan second = plan(120, 120, 7, (_, _) -> 64);
         assertEquals(first.trees(), second.trees());
         assertEquals(heights(first), heights(second));
-        assertNotEquals(heights(first), heights(plan(120, 120, 8, (x, z) -> 64)));
+        assertNotEquals(heights(first), heights(plan(120, 120, 8, (_, _) -> 64)));
     }
 
     private static List<String> heights(CityPlan plan) {
@@ -202,8 +202,8 @@ class CityPlanTest {
 
     @Test
     void impossibleCitiesAreExplained() {
-        assertThrows(IllegalArgumentException.class, () -> plan(30, 100, 1, (x, z) -> 64));
-        assertThrows(IllegalArgumentException.class, () -> plan(100, 100, 1, (x, z) -> CityPlan.NO_GROUND));
-        assertEquals(0, plan(100, 100, 1, (x, z) -> 64, "density=0", "height=5").buildings().size());
+        assertThrows(IllegalArgumentException.class, () -> plan(30, 100, 1, (_, _) -> 64));
+        assertThrows(IllegalArgumentException.class, () -> plan(100, 100, 1, (_, _) -> CityPlan.NO_GROUND));
+        assertEquals(0, plan(100, 100, 1, (_, _) -> 64, "density=0", "height=5").buildings().size());
     }
 }

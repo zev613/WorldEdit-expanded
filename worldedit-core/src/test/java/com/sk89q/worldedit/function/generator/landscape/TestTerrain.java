@@ -102,18 +102,18 @@ public final class TestTerrain {
     /**
      * Register the blocks. Call it before each test class, and {@link #clearBlocks()} after it.
      */
-    public static void registerBlocks() {
+    public static void registerBlocks() throws ReflectiveOperationException {
+        // other tests leave blocks without materials behind
+        clearBlocks();
         for (String name : BLOCKS) {
             String id = "minecraft:" + name;
             BlockMaterial material = new Material(name);
-            if (BlockType.REGISTRY.get(id) == null) {
-                BlockType.REGISTRY.register(id, new BlockType(id) {
-                    @Override
-                    public BlockMaterial getMaterial() {
-                        return material;
-                    }
-                });
-            }
+            BlockType.REGISTRY.register(id, new BlockType(id) {
+                @Override
+                public BlockMaterial getMaterial() {
+                    return material;
+                }
+            });
         }
     }
 
