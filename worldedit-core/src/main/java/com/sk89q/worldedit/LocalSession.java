@@ -50,6 +50,7 @@ import com.sk89q.worldedit.regions.selector.RegionSelectorType;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.session.Placement;
 import com.sk89q.worldedit.session.PlacementType;
+import com.sk89q.worldedit.session.macro.MacroRecording;
 import com.sk89q.worldedit.session.preview.EditPreview;
 import com.sk89q.worldedit.session.request.Request;
 import com.sk89q.worldedit.util.Countable;
@@ -128,6 +129,8 @@ public class LocalSession {
     private transient boolean tickingWatchdog = true;
     private transient boolean hasBeenToldVersion;
     private transient boolean tracingActions;
+    private transient MacroRecording macroRecording;
+    private transient boolean playingMacro;
 
     // Saved properties
     private String lastScript;
@@ -356,6 +359,43 @@ public class LocalSession {
             return null;
         }
         return Iterables.get(history, index);
+    }
+
+    /**
+     * Get the macro that is being recorded.
+     *
+     * @return the recording, or {@code null}
+     */
+    @Nullable
+    public MacroRecording getMacroRecording() {
+        return macroRecording;
+    }
+
+    /**
+     * Set the macro that is being recorded.
+     *
+     * @param macroRecording the recording, or {@code null} to stop
+     */
+    public void setMacroRecording(@Nullable MacroRecording macroRecording) {
+        this.macroRecording = macroRecording;
+    }
+
+    /**
+     * Whether a macro is being played.
+     *
+     * @return true if so
+     */
+    public boolean isPlayingMacro() {
+        return playingMacro;
+    }
+
+    /**
+     * Set whether a macro is being played.
+     *
+     * @param playingMacro whether one is being played
+     */
+    public void setPlayingMacro(boolean playingMacro) {
+        this.playingMacro = playingMacro;
     }
 
     /**

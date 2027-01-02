@@ -19,8 +19,10 @@
 
 package com.sk89q.worldedit.command.argument;
 
+import com.sk89q.worldedit.command.CityCommands;
 import com.sk89q.worldedit.command.util.ShapeLibraryHolder;
 import com.sk89q.worldedit.function.generator.age.AgeSettings;
+import com.sk89q.worldedit.function.generator.city.CityPlan;
 import com.sk89q.worldedit.function.generator.nature.CaveGenerator;
 import com.sk89q.worldedit.function.generator.nature.CoralGenerator;
 import com.sk89q.worldedit.function.generator.nature.CrystalGenerator;
@@ -177,6 +179,7 @@ public final class SettingHints {
             case "build", "buildpart" ->
                 BuildingParts.find(first).map(p -> Spec.of(p.parameters(), "-w", "-s", "-c")).orElse(null);
             case "skyscraper" -> skyscraperSpec();
+            case "city" -> citySpec();
             case "warp", "namedwarp", "reshape" ->
                 BuiltinWarps.find(first).map(w -> Spec.of(w.getParameters(), "-c")).orElse(null);
             case "rock", "boulder" -> Spec.of(RockGenerator.PARAMETERS, "-c");
@@ -196,6 +199,14 @@ public final class SettingHints {
             case "overgrow", "ivy" -> Spec.of(AgeSettings.PARAMETERS, "-n", "-l");
             default -> null;
         };
+    }
+
+    private static Spec citySpec() {
+        Spec spec = Spec.of(CityPlan.PARAMETERS);
+        for (Map.Entry<String, String> material : CityCommands.MATERIALS.entrySet()) {
+            spec = spec.withValues(material.getKey(), List.of(material.getValue()), false);
+        }
+        return spec;
     }
 
     private static Spec skyscraperSpec() {

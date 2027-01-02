@@ -23,6 +23,9 @@ import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.world.World;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
 
@@ -37,6 +40,8 @@ public final class Request {
     private @Nullable LocalSession session;
     private @Nullable EditSession editSession;
     private @Nullable String description;
+    private final List<Future<Boolean>> tasks = new ArrayList<>();
+    private boolean errorPrinted;
     private boolean valid;
 
     private Request() {
@@ -113,6 +118,40 @@ public final class Request {
      */
     public void setDescription(@Nullable String description) {
         this.description = description;
+    }
+
+    /**
+     * Get the background work started by this request.
+     *
+     * @return the tasks; they give whether they worked
+     */
+    public List<Future<Boolean>> getTasks() {
+        return tasks;
+    }
+
+    /**
+     * Note background work started by this request, so others can wait for it.
+     *
+     * @param task the task
+     */
+    public void addTask(Future<Boolean> task) {
+        tasks.add(task);
+    }
+
+    /**
+     * Whether an error message was printed to the player during this request.
+     *
+     * @return true if so
+     */
+    public boolean isErrorPrinted() {
+        return errorPrinted;
+    }
+
+    /**
+     * Note that an error message was printed to the player.
+     */
+    public void markErrorPrinted() {
+        errorPrinted = true;
     }
 
     /**

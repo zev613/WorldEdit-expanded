@@ -27,6 +27,7 @@ import com.sk89q.worldedit.internal.cui.CUIEvent;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.Vector3;
 import com.sk89q.worldedit.session.SessionKey;
+import com.sk89q.worldedit.session.request.Request;
 import com.sk89q.worldedit.util.HandSide;
 import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.util.formatting.text.Component;
@@ -135,7 +136,14 @@ class PlayerProxy extends AbstractPlayerActor {
     @Override
     @Deprecated
     public void printError(String msg) {
+        Request.applyIfPresent(Request::markErrorPrinted);
         basePlayer.printError(TextComponent.of(msg));
+    }
+
+    @Override
+    public void printError(Component component) {
+        Request.applyIfPresent(Request::markErrorPrinted);
+        super.printError(component);
     }
 
     @Override

@@ -30,6 +30,7 @@ import com.sk89q.worldedit.command.factory.ReplaceFactory;
 import com.sk89q.worldedit.command.factory.TreeGeneratorFactory;
 import com.sk89q.worldedit.command.tool.BrushTool;
 import com.sk89q.worldedit.command.tool.InvalidToolBindException;
+import com.sk89q.worldedit.command.tool.brush.BlendBrush;
 import com.sk89q.worldedit.command.tool.brush.Brush;
 import com.sk89q.worldedit.command.tool.brush.ButcherBrush;
 import com.sk89q.worldedit.command.tool.brush.ClipboardBrush;
@@ -41,6 +42,7 @@ import com.sk89q.worldedit.command.tool.brush.ImageHeightmapBrush;
 import com.sk89q.worldedit.command.tool.brush.MorphBrush;
 import com.sk89q.worldedit.command.tool.brush.NamedShapeBrush;
 import com.sk89q.worldedit.command.tool.brush.OperationFactoryBrush;
+import com.sk89q.worldedit.command.tool.brush.PullBrush;
 import com.sk89q.worldedit.command.tool.brush.SmoothBrush;
 import com.sk89q.worldedit.command.tool.brush.SnowSmoothBrush;
 import com.sk89q.worldedit.command.tool.brush.SphereBrush;
@@ -61,6 +63,7 @@ import com.sk89q.worldedit.function.factory.Snow;
 import com.sk89q.worldedit.function.generator.shape.NamedShape;
 import com.sk89q.worldedit.function.generator.shape.ShapeFlags;
 import com.sk89q.worldedit.function.generator.shape.ShapeOrientation;
+import com.sk89q.worldedit.function.generator.shape.ShapeParameter;
 import com.sk89q.worldedit.function.generator.shape.ShapeParameters;
 import com.sk89q.worldedit.function.mask.BlockTypeMask;
 import com.sk89q.worldedit.function.mask.Mask;
@@ -772,6 +775,64 @@ public class BrushCommands {
         tool.setSize(brushSize);
 
         player.printInfo(TranslatableComponent.of("worldedit.brush.morph.equip", TextComponent.of((int) brushSize)));
+        ToolCommands.sendUnbindInstruction(player, UNBIND_COMMAND_COMPONENT);
+    }
+
+    @Command(
+        name = "pull",
+        desc = "Pull brush, pulls the ground out of the face you click as a smooth bump",
+        descFooter = "Works on floors, walls and ceilings. Trees stay standing. With -i it pushes the ground in instead."
+    )
+    @CommandPermissions("worldedit.brush.pull")
+    public void pull(Player player, LocalSession session,
+                     @Arg(desc = "The radius of the brush", def = "5")
+                         double radius,
+                     @Arg(desc = "How far the middle moves, in blocks (1-32)", def = "3")
+                         int strength,
+                     @Switch(name = 'i', desc = "Push in instead of pulling out")
+                         boolean inwards) throws WorldEditException {
+        worldEdit.checkMaxBrushRadius(radius);
+        if (strength < 1 || strength > 32) {
+            player.printError(TextComponent.of("The strength must be between 1 and 32."));
+            return;
+        }
+        BrushTool tool = session.forceBrush(
+            player.getItemInHand(HandSide.MAIN_HAND).getType(),
+            new PullBrush(strength, inwards),
+            "worldedit.brush.pull"
+        );
+        tool.setSize(radius);
+
+        player.printInfo(TextComponent.of((inwards ? "Push" : "Pull") + " brush equipped (radius "
+            + ShapeParameter.format(radius) + ", strength " + strength + ")."));
+        ToolCommands.sendUnbindInstruction(player, UNBIND_COMMAND_COMPONENT);
+    }
+
+    @Command(
+        name = "blend",
+        desc = "Blend brush, mixes the blocks of a surface where two materials meet",
+        descFooter = "The shape of the ground does not change. Use it again on the same spot to spread the mix further."
+    )
+    @CommandPermissions("worldedit.brush.blend")
+    public void blend(Player player, LocalSession session,
+                      @Arg(desc = "The radius of the brush", def = "5")
+                          double radius,
+                      @Arg(desc = "How far the materials spread into each other, in blocks (1-10)", def = "3")
+                          int strength) throws WorldEditException {
+        worldEdit.checkMaxBrushRadius(radius);
+        if (strength < 1 || strength > 10) {
+            player.printError(TextComponent.of("The strength must be between 1 and 10."));
+            return;
+        }
+        BrushTool tool = session.forceBrush(
+            player.getItemInHand(HandSide.MAIN_HAND).getType(),
+            new BlendBrush(strength),
+            "worldedit.brush.blend"
+        );
+        tool.setSize(radius);
+
+        player.printInfo(TextComponent.of("Blend brush equipped (radius " + ShapeParameter.format(radius)
+            + ", strength " + strength + ")."));
         ToolCommands.sendUnbindInstruction(player, UNBIND_COMMAND_COMPONENT);
     }
 

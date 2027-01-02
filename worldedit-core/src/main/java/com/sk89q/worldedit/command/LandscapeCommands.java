@@ -30,6 +30,7 @@ import com.sk89q.worldedit.command.util.Logging;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import com.sk89q.worldedit.function.generator.landscape.Corridor;
+import com.sk89q.worldedit.function.generator.landscape.EdgeBlender;
 import com.sk89q.worldedit.function.generator.landscape.ExtentTerrainSampler;
 import com.sk89q.worldedit.function.generator.landscape.HeightmapPathFinder;
 import com.sk89q.worldedit.function.generator.landscape.ParametricTree;
@@ -90,6 +91,7 @@ public class LandscapeCommands {
     private static final int PATH_PILLAR_SPACING = 6;
     private static final int PATH_MAX_PILLAR = 96;
     private static final int SCAN_MARGIN_Y = 64;
+    private static final long MAX_BLEND_AREA = 1_000_000;
 
     private final WorldEdit worldEdit;
 
@@ -519,6 +521,49 @@ public class LandscapeCommands {
         actor.printInfo(TextComponent.of("Parametric tree generated (seed " + seedValue + "); "
             + changed + " blocks changed."));
         return changed;
+    }
+
+    @Command(
+        name = "/blendedges",
+        aliases = { "/blendedge" },
+        desc = "Blends the land around the selection into its edges",
+        descFooter = "The ground around the selection slopes up or down to its edge, and the edge's blocks scatter "
+            + "outwards. The selection itself is not changed. Select the pasted ground closely; for a round shape, select "
+            + "it with //selconnected first."
+    )
+    @CommandPermissions("worldedit.region.blendedges")
+    @Logging(REGION)
+    public int blendEdges(Actor actor, EditSession editSession,
+                          @Selection Region region,
+                          @Arg(desc = "How far out to blend, in blocks (1-64)", def = "8")
+                              int distance,
+                          @Switch(name = 's', desc = "Only shape the ground; keep its blocks")
+                              boolean shapeOnly,
+                          @Switch(name = 'b', desc = "Only scatter blocks; keep the ground's shape")
+                              boolean blocksOnly) throws WorldEditException {
+        if (distance < 1 || distance > EdgeBlender.MAX_DISTANCE) {
+            actor.printError(TextComponent.of("The distance must be between 1 and " + EdgeBlender.MAX_DISTANCE + "."));
+            return 0;
+        }
+        if (shapeOnly && blocksOnly) {
+            actor.printError(TextComponent.of("Use either -s or -b, not both."));
+            return 0;
+        }
+        long area = (region.getWidth() + 2L * distance) * (region.getLength() + 2L * distance);
+        if (area > MAX_BLEND_AREA) {
+            actor.printError(TextComponent.of("That selection is too big to blend; it can cover about 1000 by 1000 "
+                + "blocks, the blended land included."));
+            return 0;
+        }
+        EdgeBlender.Result result = new EdgeBlender(editSession, region, distance, new Random())
+            .blend(!blocksOnly, !shapeOnly);
+        if (result.edge() == 0) {
+            actor.printError(TextComponent.of("There is no ground at the edge of the selection to blend."));
+            return 0;
+        }
+        actor.printInfo(TextComponent.of("Blended " + distance + " blocks around the selection: " + result.changed()
+            + " blocks changed."));
+        return result.changed();
     }
 
     private static long parseSeed(String seed) {

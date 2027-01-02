@@ -19,9 +19,14 @@
 
 package com.sk89q.worldedit.command.argument;
 
+import com.google.common.collect.ImmutableList;
+import com.sk89q.worldedit.WorldEdit;
+import com.sk89q.worldedit.command.CityCommands;
 import com.sk89q.worldedit.command.util.StyleLibraryHolder;
+import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.function.generator.parts.BuildingPart;
 import com.sk89q.worldedit.function.generator.parts.BuildingParts;
+import com.sk89q.worldedit.session.macro.MacroStore;
 import com.sk89q.worldedit.util.formatting.text.Component;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import org.enginehub.piston.CommandManager;
@@ -62,6 +67,22 @@ public final class HintedArguments {
     }
 
     /**
+     * The styles for a city: a style's name, several joined with commas, or {@code mixed}.
+     *
+     * @param value the word typed
+     */
+    public record CityStyles(String value) {
+    }
+
+    /**
+     * The name of one of the player's macros for {@code //macro}.
+     *
+     * @param value the word typed
+     */
+    public record MacroName(String value) {
+    }
+
+    /**
      * A setting such as {@code radius=5}, {@code crown=spire} or {@code -c}. The suggestions depend on
      * the command and on what was typed before it (the shape, part or warp chosen).
      *
@@ -83,6 +104,10 @@ public final class HintedArguments {
             HintedArguments::partNames));
         commandManager.registerConverter(Key.of(StyleName.class), new Hinted<>(StyleName::new, "a building style",
             () -> StyleLibraryHolder.get().getAllNames()));
+        commandManager.registerConverter(Key.of(CityStyles.class), new Hinted<>(CityStyles::new, "building styles",
+            () -> ImmutableList.<String>builder().add(CityCommands.MIXED)
+                .addAll(StyleLibraryHolder.get().getAllNames()).build()));
+        commandManager.registerConverter(Key.of(MacroName.class), new MacroConverter());
         commandManager.registerConverter(Key.of(SettingWord.class), new SettingConverter());
     }
 
@@ -134,6 +159,31 @@ public final class HintedArguments {
         @Override
         public ConversionResult<T> convert(String argument, InjectedValueAccess context) {
             return SuccessfulConversion.fromSingle(wrap.apply(argument));
+        }
+    }
+
+    /**
+     * Accepts any word; suggests the player's own macros.
+     */
+    private static final class MacroConverter implements ArgumentConverter<MacroName> {
+
+        @Override
+        public Component describeAcceptableArguments() {
+            return TextComponent.of("a macro name");
+        }
+
+        @Override
+        public List<String> getSuggestions(String input, InjectedValueAccess context) {
+            return context.injectedValue(Key.of(Actor.class))
+                .map(actor -> new MacroStore(WorldEdit.getInstance().getWorkingDirectoryPath(MacroStore.FOLDER))
+                    .list(actor.getUniqueId()))
+                .map(names -> limitByPrefix(names.stream(), input.toLowerCase(Locale.ROOT)))
+                .orElse(List.of());
+        }
+
+        @Override
+        public ConversionResult<MacroName> convert(String argument, InjectedValueAccess context) {
+            return SuccessfulConversion.fromSingle(new MacroName(argument));
         }
     }
 
