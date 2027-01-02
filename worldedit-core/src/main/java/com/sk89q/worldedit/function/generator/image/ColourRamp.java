@@ -33,12 +33,24 @@ public final class ColourRamp {
     private static final int STEPS = 24;
 
     /**
-     * One end of the ramp.
-     *
-     * @param lab the colour
-     * @param block the block it was given as, or null if it was given as a colour
+     * One end of the ramp: a colour, and the block it was given as, or null if it was given as a colour.
      */
-    private record End(double[] lab, @Nullable BlockPalette.Entry block) {
+    private static final class End {
+        private final double[] lab;
+        private final @Nullable BlockPalette.Entry block;
+
+        private End(double[] lab, @Nullable BlockPalette.Entry block) {
+            this.lab = lab;
+            this.block = block;
+        }
+
+        double[] lab() {
+            return lab;
+        }
+
+        @Nullable BlockPalette.Entry block() {
+            return block;
+        }
     }
 
     private ColourRamp() {

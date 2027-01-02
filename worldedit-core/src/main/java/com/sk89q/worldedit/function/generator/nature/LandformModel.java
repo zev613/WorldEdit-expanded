@@ -133,7 +133,7 @@ public final class LandformModel {
         return !contains(x, y + 1, z)
             || !contains(x + 1, y, z) || !contains(x - 1, y, z)
             || !contains(x, y, z + 1) || !contains(x, y, z - 1)
-            || !standing && !contains(x, y - 1, z);
+            || (!standing && !contains(x, y - 1, z));
     }
 
     /**

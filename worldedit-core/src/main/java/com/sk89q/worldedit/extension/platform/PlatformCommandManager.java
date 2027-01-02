@@ -829,7 +829,7 @@ public final class PlatformCommandManager {
             // undo and redo move through the history without adding to it
             newEdit = null;
         }
-        boolean failed = !succeeded || newEdit == null && Request.request().isErrorPrinted();
+        boolean failed = !succeeded || (newEdit == null && Request.request().isErrorPrinted());
         MacroRecording recording = session.getMacroRecording();
         if (recording != null) {
             recording.onCommand(actor, session, event.getArguments(), failed, newEdit);

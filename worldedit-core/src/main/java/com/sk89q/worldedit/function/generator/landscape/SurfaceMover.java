@@ -189,8 +189,8 @@ public final class SurfaceMover {
         BlockState outside = extent.getBlock(surface.add(outward));
         BlockMaterial material = outside.getBlockType().getMaterial();
         // water flows in, and tree trunks grow down instead of floating
-        boolean extend = material.isLiquid() || material.isSolid() && !ground.test(outside)
-            && !material.hasContainer();
+        boolean extend = material.isLiquid() || (material.isSolid() && !ground.test(outside)
+            && !material.hasContainer());
         BlockState filler = extend ? outside : air();
         int changed = 0;
         for (int i = 0; i < depth; i++) {

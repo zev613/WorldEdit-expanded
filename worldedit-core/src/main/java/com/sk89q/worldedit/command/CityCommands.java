@@ -361,7 +361,7 @@ public class CityCommands {
                 for (int dx = -2; dx <= 2; dx++) {
                     for (int dz = -2; dz <= 2; dz++) {
                         int squared = dx * dx + dy * dy + dz * dz;
-                        if (squared <= 5 || squared == 6 && random.nextInt(3) == 0) {
+                        if (squared <= 5 || (squared == 6 && random.nextInt(3) == 0)) {
                             set(tree.x() + dx, tree.y() + trunk + dy + 1, tree.z() + dz, leaves);
                         }
                     }

@@ -89,6 +89,7 @@ public final class TestTerrain {
         }
     }
 
+    @SuppressWarnings("unchecked")
     public TestTerrain() throws MaxChangedBlocksException {
         lenient().when(editSession.getBlock(any())).thenAnswer(call -> get(call.getArgument(0)));
         lenient().when(editSession.setBlock(any(BlockVector3.class), any(BlockStateHolder.class)))

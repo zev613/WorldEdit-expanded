@@ -124,7 +124,29 @@ public final class CityPlan {
     /**
      * Streets and blocks along one direction.
      */
-    private record Axis(int corridor, int[] starts, int[] sizes) {
+    private static final class Axis {
+
+        private final int corridor;
+        private final int[] starts;
+        private final int[] sizes;
+
+        private Axis(int corridor, int[] starts, int[] sizes) {
+            this.corridor = corridor;
+            this.starts = starts;
+            this.sizes = sizes;
+        }
+
+        int corridor() {
+            return corridor;
+        }
+
+        int[] starts() {
+            return starts;
+        }
+
+        int[] sizes() {
+            return sizes;
+        }
 
         static Axis of(int length, int corridor, int block) {
             int count = Math.max(1, (int) Math.round((length - corridor) / (double) (block + corridor)));
@@ -355,9 +377,9 @@ public final class CityPlan {
                 return Surface.ROAD;
             }
             // the sidewalk on the outside of the city goes straight on
-            boolean edge = cellX == 0 && acrossX < 0 || cellX == 2 * alongX.count() && acrossX >= roadWidth
-                || cellZ == 0 && acrossZ < 0 || cellZ == 2 * alongZ.count() && acrossZ >= roadWidth;
-            if (edge || !roadX && !roadZ) {
+            boolean edge = (cellX == 0 && acrossX < 0) || (cellX == 2 * alongX.count() && acrossX >= roadWidth)
+                || (cellZ == 0 && acrossZ < 0) || (cellZ == 2 * alongZ.count() && acrossZ >= roadWidth);
+            if (edge || (!roadX && !roadZ)) {
                 return Surface.SIDEWALK;
             }
             // crosswalk

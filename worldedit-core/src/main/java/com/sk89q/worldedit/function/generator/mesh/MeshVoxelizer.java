@@ -272,7 +272,7 @@ public final class MeshVoxelizer {
     public void forEach(Visitor visitor) {
         for (int index = filled.nextSetBit(0); index >= 0; index = filled.nextSetBit(index + 1)) {
             int[] sum = colours.get(index);
-            int rgb = sum == null ? -1 : sum[0] / sum[3] << 16 | sum[1] / sum[3] << 8 | sum[2] / sum[3];
+            int rgb = sum == null ? -1 : ((sum[0] / sum[3]) << 16) | ((sum[1] / sum[3]) << 8) | (sum[2] / sum[3]);
             visitor.visit(index % sizeX - sizeX / 2, index / (sizeX * sizeZ), index / sizeX % sizeZ - sizeZ / 2, rgb);
         }
     }
