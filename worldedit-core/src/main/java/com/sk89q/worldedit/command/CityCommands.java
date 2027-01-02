@@ -156,7 +156,8 @@ public class CityCommands {
             int x = column.x() - min.x();
             int z = column.z() - min.z();
             inside[x][z] = true;
-            ground[x][z] = findGround(editSession, world, column.x(), column.z(), region.getMaximumPoint().y());
+            ground[x][z] = findGround(editSession, world, column.x(), column.z(), min.y(),
+                region.getMaximumPoint().y());
         }
         long seedSetting = Math.round(parameters.get("seed"));
         long seed = seedSetting < 0 ? ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE) : seedSetting;
@@ -245,9 +246,9 @@ public class CityCommands {
     }
 
     /**
-     * The height of the ground or water nearest the top of the selection.
+     * The height of the ground or water nearest the top of the selection, looking a bit beyond it both ways.
      */
-    private static int findGround(EditSession editSession, World world, int x, int z, int startY) {
+    private static int findGround(EditSession editSession, World world, int x, int z, int bottomY, int startY) {
         if (isSurface(editSession, x, startY, z)) {
             for (int y = startY + 1; y <= Math.min(world.getMaxY(), startY + GROUND_REACH); y++) {
                 if (!isSurface(editSession, x, y, z)) {
@@ -256,7 +257,7 @@ public class CityCommands {
             }
             return CityPlan.NO_GROUND;
         }
-        for (int y = startY - 1; y >= Math.max(world.getMinY(), startY - GROUND_REACH); y--) {
+        for (int y = startY - 1; y >= Math.max(world.getMinY(), bottomY - GROUND_REACH); y--) {
             if (isSurface(editSession, x, y, z)) {
                 return y;
             }
