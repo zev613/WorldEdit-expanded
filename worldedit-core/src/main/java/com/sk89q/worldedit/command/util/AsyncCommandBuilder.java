@@ -23,10 +23,12 @@ import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
+import com.google.common.util.concurrent.SettableFuture;
 import com.google.errorprone.annotations.InlineMe;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.internal.command.exception.ExceptionConverter;
 import com.sk89q.worldedit.internal.util.LogManagerCompat;
+import com.sk89q.worldedit.session.request.Request;
 import com.sk89q.worldedit.util.formatting.component.ErrorFormat;
 import com.sk89q.worldedit.util.formatting.text.Component;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
@@ -49,6 +51,8 @@ public final class AsyncCommandBuilder<T> {
     private static final Logger LOGGER = LogManagerCompat.getLogger();
 
     private final Callable<T> callable;
+    // whether the task worked
+    private final SettableFuture<Boolean> outcome = SettableFuture.create();
     private final Actor sender;
 
     @Nullable
@@ -144,6 +148,7 @@ public final class AsyncCommandBuilder<T> {
 
     public ListenableFuture<T> buildAndExec(ListeningExecutorService executor) {
         final ListenableFuture<T> future = checkNotNull(executor).submit(this::runTask);
+        Request.applyIfPresent(request -> request.addTask(outcome));
         if (delayMessage != null) {
             FutureProgressListener.addProgressListener(
                 future,
@@ -178,6 +183,7 @@ public final class AsyncCommandBuilder<T> {
             if (successMessage != null) {
                 sender.print(successMessage);
             }
+            outcome.set(true);
         } catch (Throwable orig) {
             Component failure = failureMessage != null ? failureMessage : TextComponent.of("An error occurred");
             try {
@@ -211,6 +217,8 @@ public final class AsyncCommandBuilder<T> {
                 LOGGER.error("Uncaught exception occurred in task: " + description, orig);
             }
         }
+        // does nothing if it was already set
+        outcome.set(false);
         return result;
     }
 

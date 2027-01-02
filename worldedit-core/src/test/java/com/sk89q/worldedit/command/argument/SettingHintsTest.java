@@ -86,6 +86,13 @@ class SettingHintsTest {
     }
 
     @Test
+    void cityCommand() {
+        assertTrue(hints("//city mixed ", "").containsAll(List.of("block=", "street=", "height=", "density=",
+            "sidewalk=", "seed=", "road=", "lantern=")));
+        assertTrue(hints("//city brick road=", "road=").contains("road=gray_concrete"));
+    }
+
+    @Test
     void unknownCommandsAndNamesGiveNothing() {
         assertTrue(hints("//set ", "").isEmpty());
         assertTrue(hints("//shape nosuchshape stone 5 ", "").isEmpty());

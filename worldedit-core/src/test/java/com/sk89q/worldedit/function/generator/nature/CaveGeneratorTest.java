@@ -51,7 +51,7 @@ class CaveGeneratorTest {
     }
 
     @Test
-    void aReasonableShareIsCarved() {
+    void reasonableShareIsCarved() {
         for (long seed = 1; seed <= 5; seed++) {
             double share = caves(80, 50, 80, seed).count() / (80.0 * 50 * 80);
             assertTrue(share > 0.02 && share < 0.4, "seed " + seed + ": " + share);

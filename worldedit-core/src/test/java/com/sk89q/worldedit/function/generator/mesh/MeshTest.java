@@ -119,9 +119,32 @@ class MeshTest {
         image.setRGB(1, 1, 0x00FF00);
         ImageIO.write(image, "png", folder.resolve("skin.png").toFile());
         Files.writeString(folder.resolve("m.mtl"),
-            "newmtl red\nKd 1 0 0\nnewmtl skin\nKd 1 1 1\nmap_Kd C:\\Users\\me\\skin.png\n");
-        Mesh mesh = obj("mtllib m.mtl\nv 0 0 0\nv 4 0 0\nv 4 4 0\nv 0 4 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
-            + "usemtl skin\nf 1/1 2/2 3/3 4/4\nv 0 0 8\nv 4 0 8\nv 4 4 8\nusemtl red\nf 5 6 7\n");
+            """
+            newmtl red
+            Kd 1 0 0
+            newmtl skin
+            Kd 1 1 1
+            map_Kd C:\\Users\\me\\skin.png
+            """);
+        Mesh mesh = obj(
+            """
+            mtllib m.mtl
+            v 0 0 0
+            v 4 0 0
+            v 4 4 0
+            v 0 4 0
+            vt 0 0
+            vt 1 0
+            vt 1 1
+            vt 0 1
+            usemtl skin
+            f 1/1 2/2 3/3 4/4
+            v 0 0 8
+            v 4 0 8
+            v 4 4 8
+            usemtl red
+            f 5 6 7
+            """);
         assertTrue(mesh.hasColours());
         Map<String, Integer> blocks = blocks(MeshVoxelizer.voxelize(mesh, 8, false, 0, false));
         // v runs from the bottom up, image rows from the top down

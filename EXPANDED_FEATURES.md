@@ -120,6 +120,9 @@ instead of clearing it. Files go in the `heightmaps` folder of WorldEdit's confi
 | `//river [width] [depth] [-l maxLength] [-b bed]` | Carves a river downhill from your position until it reaches water, `-l` blocks (default 256), or a dip, where it makes a pond. The water never flows uphill, and low banks get levees. The bed defaults to sand. |
 | `//scatter <count> [minSpacing] [-k name] [-o yOffset] [-r seed] [-n] [-a]` | Places `count` randomly rotated copies of your clipboard (or named clipboard `-k`, in memory or saved with `//clipboards save`), spread out across the surface of the selection, e.g. rocks, ruins or bushes. `-n`: no rotation, `-a`: skip air, `-r`: repeatable result. The selection must reach down to the ground. |
 | `//ptree <log> <leaves> [height] [branches] [leafRadius] [-l lean°] [-t 1\|2] [-r seed] [-d]` | A custom tree at your position with a leaning, curving trunk (`-t 2` for 2×2), branches ending in leaf clusters, and a crown. Leaves are made persistent unless you pass `-d`. |
+| `//blendedges [distance] [-s] [-b]` | Blends the land around the selection into its edges, so a pasted piece of ground doesn't end in a cliff. The land within `distance` blocks (default 8, at most 64) slopes up or down to the edge, and the edge's blocks scatter outwards. The selection itself is not changed. `-s`: only the slope, `-b`: only the blocks. Select the ground itself closely; for a round or ragged shape, select it with `//selconnected` first. |
+| `/brush pull [radius] [strength] [-i]` | Pulls a smooth bump out of the face you click: hills from the ground, buttresses from a wall, stalactites from a ceiling. `-i` pushes in instead. Grass stays on top, plants move along, and it never digs right through or moves containers or bedrock. Default radius 5, strength 3 (how many blocks at the centre, 1-32). |
+| `/brush blend [radius] [strength]` | Mixes the surface blocks where two materials meet, so the border looks natural. The shape doesn't change. Default radius 5; strength (1-10, default 3) is how far the blocks spread. |
 
 ## Building tools
 
@@ -143,6 +146,36 @@ instead of clearing it. Files go in the `heightmaps` folder of WorldEdit's confi
 keep working after a server restart or when you log back in. Edits are undone in the world they were made in, and
 biome changes are included but entities are not. Edits over 2 million blocks aren't saved, and `//undo` stops there.
 `//clearhistory` deletes the saved history too. Set `persistent-history-size` in `worldedit.properties` (0 turns it off).
+
+## Macros: record commands and play them again
+
+| Command | What it does |
+|---|---|
+| `//macro record <name> [-o]` | Start recording. Use your WorldEdit commands as usual. `-o` replaces a macro with that name. |
+| `//macro stop` | Stop and save. `//macro cancel` stops without saving. |
+| `//macro play <name> [times]` | Runs the commands again from where you stand now. |
+| `//macro list`, `//macro info <name>`, `//macro delete <name>` | Your macros, and the commands in one. |
+
+```
+//macro record hut
+//pos1
+//hpos2
+//walls oak_planks
+//macro stop
+//macro play hut
+```
+
+* `//pos1`, `//pos2`, `//hpos1` and `//hpos2` are remembered relative to where you stood when you started recording, so the
+  macro works anywhere. Coordinates you type yourself stay as they are.
+* Commands that fail and edits you undo while recording are left out.
+* All commands run from the spot where you play it. Stay in one place while recording; `//macro stop` tells you if you
+  didn't.
+* It waits for schematics to load, and stops at the first command that fails. Each command stays a separate step for
+  `//undo`; the message tells you how many.
+* You still need the permission for every command in it. Brush strokes, wand clicks and commands that aren't from
+  WorldEdit aren't recorded, and a macro can't play another one (playing one while recording copies its commands).
+* Macros are text files in `macros/<your uuid>/`, one command per line, up to 200, so you can edit or share them. In
+  them, `//pos1 ~3,~0,~-2` means 3 blocks east and 2 north of you.
 
 ## Pruning unused chunks (offline)
 
@@ -565,6 +598,35 @@ or save your own style:
 The style system is a plain reusable class (`function/generator/style`: `BuildingStyle`, `StyleRole`, `StyleLibrary`)
 for other generators to use.
 
+## Cities
+
+`//city <style> [settings]` fills the selection with a city: streets with markings and crosswalks, sidewalks, street
+lamps, parks, trees and buildings from `//skyscraper`, the tallest in the middle. Every building has a door onto the
+sidewalk and stairs inside. The style is one from `//style list`, several joined with commas, or `mixed` for all
+built-in ones.
+
+| Setting | Default | |
+|---|---|---|
+| `block` | 36 | size of the city blocks between the streets (16-120) |
+| `street` | 7 | width of the road (3-25) |
+| `height` | 16 | most stories, reached in the middle (1-100) |
+| `density` | 0.9 | share of the lots with a building; the rest are gardens (0-1) |
+| `sidewalk` | 2 | width of the sidewalks (2-6) |
+| `seed` | random | repeats the same city; it is shown in the message |
+
+* Change the blocks with `road=`, `line=`, `sidewalk=`, `grass=`, `base=` (what the ground is filled up with), `post=`
+  and `lantern=`, or for the buildings with the style roles, e.g. `window=blue_stained_glass`.
+* Only the outline of the selection matters, not its height. It can be any shape, at least about 36 and at most 768
+  blocks wide and long, and at most about 12 million blocks.
+* On hills the streets follow the land, one block up or down at a time. Steep land is levelled, and **everything
+  standing in the selection is cleared**. Use `//blendedges -s` afterwards if the city ends in a step.
+
+```
+//city mixed
+//city brick,art_deco height=10
+//city modern 50 9 height=40 road=black_concrete
+```
+
 ## Nature: rocks, crystals, giant mushrooms, roots and coral
 
 Each takes a block pattern, a size and plain-number settings (in order or `name=value`). The size is a radius, or
@@ -786,7 +848,8 @@ On servers with a permissions plugin, the new nodes are:
   `worldedit.generation.combine` (`//combine`), `worldedit.brush.shape` (`/brush shape`)
 * **Building parts:** `worldedit.generation.build` (`//build`, `//builds`), `worldedit.generation.text` (`//text`),
   `worldedit.generation.image` (`//image`), `worldedit.generation.skyscraper` (`//skyscraper`, `//style list|info`),
-  `worldedit.generation.skyscraper.style` (`//style save|delete`)
+  `worldedit.generation.skyscraper.style` (`//style save|delete`),
+  `worldedit.generation.city` (`//city`)
 * **Modelling:** `worldedit.generation.lathe` (`//lathe`), `worldedit.generation.extrude` (`//extrude`),
   `worldedit.generation.sweep` (`//sweep`), `worldedit.region.warp` (`//warp`, `//warps`)
 * **Landforms and models:** `worldedit.generation.mountain` (`//mountain`, `//hmountain`), `worldedit.generation.mesa`
@@ -798,7 +861,8 @@ On servers with a permissions plugin, the new nodes are:
 * **Landscape:** `worldedit.generation.path` (`//path`), `worldedit.generation.river` (`//river`),
   `worldedit.generation.scatter` (`//scatter`), `worldedit.region.strata` (`//strata`), `worldedit.region.erode`
   (`//erode`), `worldedit.region.texture` (`//texture`), `worldedit.heightmap.import` and
-  `worldedit.heightmap.export` (`//heightmap`)
+  `worldedit.heightmap.export` (`//heightmap`), `worldedit.region.blendedges` (`//blendedges`),
+  `worldedit.brush.pull` (`/brush pull`), `worldedit.brush.blend` (`/brush blend`)
 * **Region tools:** `worldedit.region.catenary` (`//catenary`), `worldedit.region.weather` (`//weather`),
   `worldedit.region.autostairs` (`//autostairs`), `worldedit.region.roof` (`//roof`), `worldedit.region.insetfaces`
   (`//insetfaces`), `worldedit.region.retheme` (`//retheme`), `worldedit.region.lightfill` (`//lightfill`),
@@ -815,6 +879,7 @@ On servers with a permissions plugin, the new nodes are:
   undo and redo permissions), `worldedit.history.tp` (`[tp]` in `//history`), `worldedit.diff` (`//diff`),
   `worldedit.diff.restore` (`//diff restore`), `worldedit.preview` (`//preview`), `worldedit.jobs` (`//jobs`),
   `worldedit.jobs.others` (cancelling or finishing other players' jobs)
+* **Macros:** `worldedit.macro` (`//macro`)
 * **Saved patterns and masks:** `worldedit.pattern.saved` (`//pattern list|info`), `worldedit.pattern.saved.edit`
   (`//pattern save|delete`), `worldedit.mask.saved` (`//mask list|info`), `worldedit.mask.saved.edit`
   (`//mask save|delete`)

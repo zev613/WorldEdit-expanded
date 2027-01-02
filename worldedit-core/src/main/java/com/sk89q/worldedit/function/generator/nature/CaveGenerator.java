@@ -98,7 +98,7 @@ public final class CaveGenerator {
         int tunnels = parameters.getInt("tunnels");
         if (tunnels == 0) {
             double volume = (double) sizeX * sizeY * sizeZ;
-            tunnels = (int) Math.clamp(Math.round(volume / (2500 * radius * radius)), 2, 200);
+            tunnels = Math.clamp(Math.round(volume / (2500 * radius * radius)), 2, 200);
         }
 
         List<Vector3> path = new ArrayList<>();

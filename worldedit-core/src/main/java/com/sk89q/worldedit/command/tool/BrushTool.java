@@ -24,6 +24,7 @@ import com.sk89q.worldedit.LocalConfiguration;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.MaxChangedBlocksException;
 import com.sk89q.worldedit.command.tool.brush.Brush;
+import com.sk89q.worldedit.command.tool.brush.FaceBrush;
 import com.sk89q.worldedit.command.tool.brush.SphereBrush;
 import com.sk89q.worldedit.entity.Player;
 import com.sk89q.worldedit.extension.platform.Actor;
@@ -32,6 +33,8 @@ import com.sk89q.worldedit.extent.inventory.BlockBag;
 import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.mask.MaskIntersection;
 import com.sk89q.worldedit.function.pattern.Pattern;
+import com.sk89q.worldedit.math.Vector3;
+import com.sk89q.worldedit.util.Direction;
 import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.util.formatting.text.TranslatableComponent;
 
@@ -219,7 +222,11 @@ public class BrushTool implements TraceTool {
             }
 
             try {
-                brush.build(editSession, target.toVector().toBlockPoint(), material, size);
+                if (brush instanceof FaceBrush faceBrush) {
+                    faceBrush.build(editSession, target.toVector().toBlockPoint(), clickedFace(player), material, size);
+                } else {
+                    brush.build(editSession, target.toVector().toBlockPoint(), material, size);
+                }
             } catch (MaxChangedBlocksException _) {
                 player.printError(TranslatableComponent.of("worldedit.tool.max-block-changes"));
             } finally {
@@ -232,6 +239,18 @@ public class BrushTool implements TraceTool {
         }
 
         return true;
+    }
+
+    /**
+     * The side of the targeted block that the player is looking at.
+     */
+    private Direction clickedFace(Player player) {
+        Vector3 into = player.getBlockTraceFace(getRange(), true, traceMask).getDirection();
+        if (Double.isNaN(into.x()) || Double.isNaN(into.y()) || Double.isNaN(into.z())) {
+            return Direction.UP;
+        }
+        Direction face = Direction.findClosest(into.multiply(-1), Direction.Flag.CARDINAL | Direction.Flag.UPRIGHT);
+        return face == null ? Direction.UP : face;
     }
 
 }

@@ -41,6 +41,8 @@ import com.sk89q.worldedit.command.BuildToolCommands;
 import com.sk89q.worldedit.command.BuildToolCommandsRegistration;
 import com.sk89q.worldedit.command.ChunkCommands;
 import com.sk89q.worldedit.command.ChunkCommandsRegistration;
+import com.sk89q.worldedit.command.CityCommands;
+import com.sk89q.worldedit.command.CityCommandsRegistration;
 import com.sk89q.worldedit.command.ClipboardCommands;
 import com.sk89q.worldedit.command.ClipboardCommandsRegistration;
 import com.sk89q.worldedit.command.ClipboardToolCommands;
@@ -67,6 +69,8 @@ import com.sk89q.worldedit.command.LandformCommands;
 import com.sk89q.worldedit.command.LandformCommandsRegistration;
 import com.sk89q.worldedit.command.LandscapeCommands;
 import com.sk89q.worldedit.command.LandscapeCommandsRegistration;
+import com.sk89q.worldedit.command.MacroCommands;
+import com.sk89q.worldedit.command.MacroCommandsRegistration;
 import com.sk89q.worldedit.command.MeshCommands;
 import com.sk89q.worldedit.command.MeshCommandsRegistration;
 import com.sk89q.worldedit.command.ModelCommands;
@@ -161,6 +165,7 @@ import com.sk89q.worldedit.internal.command.exception.WorldEditExceptionConverte
 import com.sk89q.worldedit.internal.util.ErrorReporting;
 import com.sk89q.worldedit.internal.util.LogManagerCompat;
 import com.sk89q.worldedit.regions.Region;
+import com.sk89q.worldedit.session.macro.MacroRecording;
 import com.sk89q.worldedit.session.request.Request;
 import com.sk89q.worldedit.util.eventbus.Subscribe;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
@@ -192,14 +197,18 @@ import org.enginehub.piston.util.ValueProvider;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.logging.FileHandler;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.annotation.Nullable;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
@@ -572,6 +581,18 @@ public final class PlatformCommandManager {
         );
         this.registration.register(
             commandManager,
+            CityCommandsRegistration.builder(),
+            new CityCommands(worldEdit)
+        );
+        registerSubCommands(
+            "/macro",
+            ImmutableList.of("/macros"),
+            "Record commands under a name and play them again",
+            MacroCommandsRegistration.builder(),
+            new MacroCommands(worldEdit)
+        );
+        this.registration.register(
+            commandManager,
             NatureCommandsRegistration.builder(),
             new NatureCommands(worldEdit)
         );
@@ -675,8 +696,18 @@ public final class PlatformCommandManager {
 
     @Subscribe
     public void handleCommand(CommandEvent event) {
+        runCommand(event);
+    }
+
+    /**
+     * Run a command and tell what it did.
+     *
+     * @param event the command; cancelled if it is a WorldEdit command
+     * @return what the command did, or {@code null} if it is not a WorldEdit command
+     */
+    public @Nullable CommandOutcome runCommand(CommandEvent event) {
         if (!isCommandInput(event.getArguments())) {
-            return;
+            return null;
         }
         List<String> split;
         try {
@@ -689,18 +720,20 @@ public final class PlatformCommandManager {
             ));
             // We reported the error, so this command is handled
             event.setCancelled(true);
-            return;
+            return new CommandOutcome(true, null, List.of());
         }
 
         // No command found!
         if (!commandManager.containsCommand(split.getFirst())) {
-            return;
+            return null;
         }
 
-        Request.runWithRequest(() -> executeCommand(event, split));
+        CommandOutcome[] outcome = new CommandOutcome[1];
+        Request.runWithRequest(() -> outcome[0] = executeCommand(event, split));
+        return outcome[0];
     }
 
-    private void executeCommand(CommandEvent event, List<String> split) {
+    private CommandOutcome executeCommand(CommandEvent event, List<String> split) {
         Actor actor = platformManager.createProxyActor(event.getActor());
         LocalSession session = worldEdit.getSessionManager().get(actor);
         Request.request().setSession(session);
@@ -713,6 +746,9 @@ public final class PlatformCommandManager {
         MemoizingValueAccess context = initializeInjectedValues(event::getArguments, actor);
 
         long start = System.currentTimeMillis();
+        Set<EditSession> earlierEdits = Collections.newSetFromMap(new IdentityHashMap<>());
+        earlierEdits.addAll(session.getHistoryEntries());
+        boolean succeeded = false;
 
         try {
             // This is a bit of a hack, since the call method can only throw CommandExceptions
@@ -759,6 +795,7 @@ public final class PlatformCommandManager {
 
                 throw t;
             }
+            succeeded = true;
         } catch (ConditionFailedException e) {
             if (e.getCondition() instanceof PermissionCondition) {
                 actor.printError(TranslatableComponent.of("worldedit.command.permissions"));
@@ -786,6 +823,18 @@ public final class PlatformCommandManager {
         }
 
         event.setCancelled(true);
+
+        EditSession newEdit = session.getUndoHistoryEntry(0);
+        if (newEdit != null && earlierEdits.contains(newEdit)) {
+            // undo and redo move through the history without adding to it
+            newEdit = null;
+        }
+        boolean failed = !succeeded || (newEdit == null && Request.request().isErrorPrinted());
+        MacroRecording recording = session.getMacroRecording();
+        if (recording != null) {
+            recording.onCommand(actor, session, event.getArguments(), failed, newEdit);
+        }
+        return new CommandOutcome(failed, newEdit, Request.request().getTasks());
     }
 
     private MemoizingValueAccess initializeInjectedValues(Arguments arguments, Actor actor) {
